@@ -9,8 +9,10 @@
 //! | file | job |
 //! |---|---|
 //! | `prompt.rs` | line, hidden, yes/no and pick-one prompts; [`Stop`] |
+//! | `site.rs` | URL trimming and the `serverInfo` check |
 
 pub mod prompt;
+pub mod site;
 
 #[cfg(test)]
 mod tests;

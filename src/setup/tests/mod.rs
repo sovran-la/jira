@@ -2,11 +2,16 @@
 //! token queue, and canned Jira replies.
 
 mod prompt_tests;
+mod site_tests;
 
 use super::prompt::{HiddenInput, Prompt, Stop};
+use crate::jira::Method;
+use crate::jira::fake::FakeJira;
+use serde_json::json;
 use std::collections::VecDeque;
 use std::io::{self, Cursor};
 
+pub(super) const SITE: &str = "https://acme.atlassian.net";
 pub(super) const TOKEN: &str = "tok-SECRET-1234567890";
 
 /// Hidden answers in order; `None`, or running out, is end of input.
@@ -41,7 +46,26 @@ pub(super) fn with_prompt<T>(
     (result, String::from_utf8(out).expect("utf-8 output"))
 }
 
+pub(super) fn cloud(fake: &FakeJira) {
+    fake.on(Method::Get, "/rest/api/3/serverInfo")
+        .reply(200, json!({"baseUrl": SITE, "deploymentType": "Cloud"}));
+}
+
+/// The paths of every request sent, in order.
+pub(super) fn paths_sent(fake: &FakeJira) -> Vec<String> {
+    fake.requests().into_iter().map(|r| r.path).collect()
+}
+
 /// `true` if `stop` is end of input.
 pub(super) fn is_eof(stop: &Stop) -> bool {
     matches!(stop, Stop::Eof)
+}
+
+/// The `Failed` message, or a panic naming what it was instead.
+#[track_caller]
+pub(super) fn failed(result: Result<(), Stop>) -> String {
+    match result {
+        Err(Stop::Failed(message)) => message,
+        other => panic!("expected Stop::Failed, got {other:?}"),
+    }
 }
