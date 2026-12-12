@@ -2,6 +2,7 @@
 //! converted document is also checked by [`validity::assert_valid`], which
 //! encodes the ADF schema's content rules.
 
+mod fixed_point;
 mod fixtures;
 mod from_adf;
 mod from_adf_extras;

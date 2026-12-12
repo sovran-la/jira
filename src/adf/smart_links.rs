@@ -122,12 +122,10 @@ pub(crate) fn split<'a>(
             prev = text[..i].chars().next_back();
             continue;
         }
-        let key = key_len(rest)
-            .filter(|_| prev.is_none_or(may_precede_key))
-            .filter(|len| site.is_project_key(&rest[..*len]));
+        let key = key_len(rest).filter(|len| site.is_project_key(&rest[..*len]));
         if let Some(len) = key {
             let next = rest[len..].chars().next().or(after);
-            if next.is_none_or(|c| !is_word(c)) {
+            if key_stands_alone(prev, next) {
                 push_text(&mut pieces, &text[last..i]);
                 pieces.push(Piece::Card(site.browse_url(&rest[..len], "")));
                 i += len;
@@ -157,6 +155,12 @@ pub(crate) fn browse_key(url: &str) -> Option<&str> {
         (key, "") => Some(key),
         _ => None,
     }
+}
+
+/// Whether a bare key between these neighbouring characters is read as a
+/// key by [`split`].
+pub(crate) fn key_stands_alone(before: Option<char>, after: Option<char>) -> bool {
+    before.is_none_or(may_precede_key) && after.is_none_or(|c| !is_word(c))
 }
 
 fn push_text<'a>(pieces: &mut Vec<Piece<'a>>, text: &'a str) {

@@ -28,8 +28,17 @@
 //! - A card whose URL is exactly `https://<any host>/browse/KEY` renders as
 //!   the bare key; any other card renders as its URL.
 //!
-//! [`markdown_to_adf`] then [`adf_to_markdown`] normalises markdown once;
-//! after that the pair is a fixed point.
+//! - A card renders as its bare key only where that re-parses as a key next
+//!   to its neighbouring text; otherwise as its URL (`<url>**x**`).
+//!
+//! Round trips: every construct in the round-trip corpus and the fixtures
+//! (`tests/round_trip.rs`, `tests/fixtures.rs`) normalises once through
+//! [`markdown_to_adf`] then [`adf_to_markdown`], and is a fixed point after
+//! that. This does not hold for all markdown: emphasis that markdown cannot
+//! reopen once rendered (a delimiter between a word character and
+//! punctuation, as in `a***b***` or a card followed by bold punctuation),
+//! and a card followed directly by a word character, can change on the
+//! second round. Seeded random documents are checked for valid ADF only.
 
 mod escape;
 mod frames;

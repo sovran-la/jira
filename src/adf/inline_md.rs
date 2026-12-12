@@ -56,9 +56,11 @@ pub(super) fn render(nodes: &[Value], mode: Mode) -> String {
 /// Breaks and blank text at either end of a paragraph mean nothing in
 /// markdown (a trailing `\` would even turn literal).
 fn trim_breaks(mut items: Vec<Item>) -> Vec<Item> {
+    // Only spaces and tabs: markdown keeps other whitespace, such as a
+    // non-breaking space, as text.
     let blank = |item: &Item| match item {
         Item::Break => true,
-        Item::Text { text, .. } => text.trim().is_empty(),
+        Item::Text { text, .. } => text.trim_matches([' ', '\t']).is_empty(),
         _ => false,
     };
     while items.last().is_some_and(blank) {
@@ -98,6 +100,10 @@ impl Writer {
                 self.out.push_str(&format!("<{href}>"));
                 return;
             }
+        }
+        // `!` right before `[` would make the link an image.
+        if self.out.ends_with('!') {
+            self.out.insert(self.out.len() - 1, '\\');
         }
         self.out.push('[');
         self.items(items);
