@@ -110,8 +110,7 @@ pub fn check(out: &mut impl Write, paths: &Paths, connect: &Connect<'_>) -> io::
 
     let token = match secret::read(paths) {
         Ok(Some(token)) => {
-            let text = format!("token: {} (mode 0600)", paths.token_file().display());
-            report.line(Status::Ok, text)?;
+            report.line(Status::Ok, token_line(paths))?;
             Some(token)
         }
         Ok(None) => {
@@ -187,6 +186,29 @@ pub fn check(out: &mut impl Write, paths: &Paths, connect: &Connect<'_>) -> io::
         report.line(status, format!("{name}: {text}"))?;
     }
     report.finish()
+}
+
+/// `token: <path> (mode 0400)`, with the mode the file has: `secret::read`
+/// accepts any owner-only mode, not just the `0600` install writes. No mode
+/// where the platform has none, or if the file went away since the read.
+fn token_line(paths: &Paths) -> String {
+    let path = paths.token_file();
+    match token_mode(&path) {
+        Some(mode) => format!("token: {} (mode {mode:04o})", path.display()),
+        None => format!("token: {}", path.display()),
+    }
+}
+
+#[cfg(unix)]
+fn token_mode(path: &std::path::Path) -> Option<u32> {
+    use std::os::unix::fs::PermissionsExt;
+    let metadata = std::fs::metadata(path).ok()?;
+    Some(metadata.permissions().mode() & 0o777)
+}
+
+#[cfg(not(unix))]
+fn token_mode(_path: &std::path::Path) -> Option<u32> {
+    None
 }
 
 struct Report<'a, W: Write> {

@@ -92,7 +92,11 @@ fn test_a_healthy_install_passes_every_check() {
     assert_eq!(lines.len(), 6, "{}", checked.out);
     assert!(lines[0].starts_with("ok    config: "), "{}", lines[0]);
     assert!(lines[1].starts_with("ok    token: "), "{}", lines[1]);
-    assert!(lines[1].ends_with("(mode 0600)"), "{}", lines[1]);
+    #[cfg(unix)]
+    assert_eq!(
+        lines[1],
+        format!("ok    token: {} (mode 0600)", paths.token_file().display())
+    );
     assert_eq!(
         lines[2],
         format!("ok    signed in: Ada Lovelace ({EMAIL}) on {SITE}")
@@ -186,6 +190,30 @@ fn test_a_token_readable_by_others_fails_with_the_chmod_fix() {
     let loose = std::fs::Permissions::from_mode(0o640);
     std::fs::set_permissions(paths.token_file(), loose).unwrap();
     assert_fails_offline(&paths, 1, "chmod 600");
+}
+
+#[cfg(unix)]
+#[test]
+fn test_the_token_line_shows_the_mode_the_file_has() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new("health-mode");
+    let paths = installed(&dir);
+    for mode in [0o400, 0o600, 0o700] {
+        let fake = FakeJira::new();
+        myself_ok(&fake);
+        perms(&fake, "ENG", true, true);
+        perms(&fake, "OPS", true, true);
+        std::fs::set_permissions(paths.token_file(), std::fs::Permissions::from_mode(mode))
+            .unwrap();
+        let checked = run_check(&paths, &fake);
+        assert_eq!(checked.summary, summary(0, 0), "{}", checked.out);
+        let line = format!(
+            "ok    token: {} (mode {mode:04o})\n",
+            paths.token_file().display()
+        );
+        assert!(checked.out.contains(&line), "{line:?} in\n{}", checked.out);
+        assert_eq!(checked.out.matches("(mode ").count(), 1, "{}", checked.out);
+    }
 }
 
 #[test]
