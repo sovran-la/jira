@@ -35,6 +35,19 @@ impl HttpJira {
         )
     }
 
+    /// [`HttpJira::new`] with its own connect and end-to-end timeouts, for a
+    /// call that must give up sooner than [`CONNECT_TIMEOUT`] and
+    /// [`CALL_TIMEOUT`] allow.
+    pub fn with_timeouts(
+        site: &str,
+        email: &str,
+        token: &str,
+        connect: Duration,
+        call: Duration,
+    ) -> Self {
+        Self::build(site, Some(basic_auth(email, token)), connect, call)
+    }
+
     /// No credentials: for `serverInfo`, which install checks before it has
     /// any. Other calls will come back 401.
     pub fn anonymous(site: &str) -> Self {

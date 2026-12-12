@@ -124,6 +124,47 @@ fn test_anonymous_sends_no_authorization() {
 }
 
 #[test]
+fn test_with_timeouts_still_authenticates() {
+    let stub = Stub::start(vec![ok_json(&json!({"values": []}))]);
+    let second = Duration::from_secs(1);
+    let jira = HttpJira::with_timeouts(&stub.url, EMAIL, TOKEN, second, second);
+    assert_eq!(
+        jira.send(&Request::get("/rest/api/3/myself"))
+            .unwrap()
+            .status,
+        200
+    );
+    let seen = stub.seen().remove(0);
+    assert_eq!(
+        seen.header("authorization"),
+        Some(basic_auth(EMAIL, TOKEN).as_str())
+    );
+}
+
+#[test]
+fn test_with_timeouts_gives_up_on_a_silent_server_after_its_own_timeout() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut sink = Vec::new();
+        let _ = stream.read_to_end(&mut sink);
+    });
+    let short = Duration::from_millis(300);
+    let jira = HttpJira::with_timeouts(&url, EMAIL, TOKEN, short, short);
+    let started = std::time::Instant::now();
+    let err = jira.send(&Request::get("/rest/api/3/myself")).unwrap_err();
+    assert!(matches!(err, TransportError::Timeout(_)), "{err:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    drop(jira);
+    server.join().unwrap();
+}
+
+#[test]
 fn test_error_statuses_come_back_as_responses() {
     let stub = Stub::start(vec![
         reply(404, &[], r#"{"errorMessages":["Issue does not exist"]}"#),

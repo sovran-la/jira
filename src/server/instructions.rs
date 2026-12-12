@@ -24,7 +24,9 @@ pub fn instructions(context: &AppContext) -> String {
 
 /// `GET /rest/api/3/project/search?keys=ENG&keys=OPS&maxResults=2`: names
 /// for exactly the configured keys, filtered by Jira. `None` when the call
-/// fails for any reason (offline, 401, a 429). A 429 isn't waited out here:
+/// fails for any reason (offline, 401, a 429). `serve` gives this call a
+/// client bounded by [`super::STARTUP_TIMEOUT`] (see
+/// [`super::startup_instructions`]). A 429 isn't waited out here:
 /// startup shouldn't stall on a name lookup, so the client's one retry goes
 /// out at once.
 pub fn project_names(session: &Session) -> Option<BTreeMap<String, String>> {
