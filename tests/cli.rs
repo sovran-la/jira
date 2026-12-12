@@ -35,15 +35,23 @@ fn test_an_unknown_command_fails() {
 }
 
 #[test]
-fn test_health_fails_until_its_checks_exist() {
+fn test_health_fails_when_nothing_is_set_up() {
+    // An empty home: no config, no token, so no request is ever made.
+    let home = std::env::temp_dir().join(format!("sovran_jira-cli-health-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("create temp home");
     let output = Command::new(BIN)
         .arg("health")
+        .env("HOME", &home)
         .output()
         .expect("run health");
+    let _ = std::fs::remove_dir_all(&home);
     assert!(!output.status.success(), "{output:?}");
 
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("FAIL  config: "), "{stdout}");
+    assert!(stdout.contains("FAIL  token: "), "{stdout}");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("not built yet"), "{stderr}");
+    assert!(stderr.contains("2 health checks failed"), "{stderr}");
 }
 
 #[test]
