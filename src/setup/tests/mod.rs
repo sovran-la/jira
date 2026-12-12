@@ -2,12 +2,16 @@
 //! token queue, and canned Jira replies.
 
 mod account_tests;
+mod hooks_tests;
 mod projects_tests;
 mod prompt_tests;
 mod site_tests;
+mod walkthrough_tests;
+mod walkthrough_write_tests;
 
-use super::Credentials;
 use super::prompt::{HiddenInput, Prompt, Stop};
+use super::{Credentials, Setup, run};
+use crate::config::Paths;
 use crate::jira::Method;
 use crate::jira::fake::FakeJira;
 use serde_json::json;
@@ -49,6 +53,46 @@ pub(super) fn with_prompt<T>(
         f(&mut prompt)
     };
     (result, String::from_utf8(out).expect("utf-8 output"))
+}
+
+/// What a whole walkthrough did.
+pub(super) struct Walk {
+    pub result: Result<(), Stop>,
+    pub out: String,
+    /// Every client built: the site and the credentials it was given.
+    pub connects: Vec<(String, Option<Credentials>)>,
+}
+
+/// Run the walkthrough with `lines` on stdin, `tokens` as hidden answers,
+/// and `clients` as the MCP clients found.
+pub(super) fn walk(
+    fake: &FakeJira,
+    paths: &Paths,
+    lines: &str,
+    tokens: &[&str],
+    clients: &[&str],
+) -> Walk {
+    let connects = RefCell::new(Vec::new());
+    let connect = |site: &str, credentials: Option<&Credentials>| {
+        connects
+            .borrow_mut()
+            .push((site.to_string(), credentials.cloned()));
+        fake.client()
+    };
+    let clients: Vec<String> = clients.iter().map(|c| c.to_string()).collect();
+    let setup = Setup {
+        paths,
+        connect: &connect,
+        clients: &clients,
+    };
+    let mut input = Cursor::new(lines.as_bytes().to_vec());
+    let mut out = Vec::new();
+    let result = run(&mut input, &mut out, &mut Hidden::new(tokens), &setup);
+    Walk {
+        result,
+        out: String::from_utf8(out).expect("utf-8 output"),
+        connects: connects.into_inner(),
+    }
 }
 
 pub(super) fn cloud(fake: &FakeJira) {
