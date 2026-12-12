@@ -147,8 +147,14 @@ pub struct LinkEnds<'a> {
 ///
 /// This is reasoned from Jira's docs, which is exactly how `acli` got it
 /// backwards. It must be pinned by the live suite against a real Jira before
-/// a release; until then `jira_link` reads every link back and reports a
-/// mismatch rather than trusting this.
+/// a release.
+///
+/// `jira_link` reads the new link back through [`reading`], which comes from
+/// the same reasoning about Jira's link shapes. So the read-back catches a
+/// wrong create mapping here (the POST disagreeing with how the entry
+/// reads), but not a wrong model of the GET shape: if both were wrong, they
+/// would flip together and the read-back would pass on a backwards link.
+/// Only the live suite proves that model.
 pub fn link_ends<'a>(direction: Direction, from: &'a str, to: &'a str) -> LinkEnds<'a> {
     match direction {
         Direction::Outward => LinkEnds {

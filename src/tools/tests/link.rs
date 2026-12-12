@@ -3,10 +3,10 @@ use crate::jira::fake::FakeJira;
 use crate::jira::{Method, Request, Response};
 use serde_json::{Value, json};
 
-const TYPES: &str = "/rest/api/3/issueLinkType";
-const LINK: &str = "/rest/api/3/issueLink";
+pub(super) const TYPES: &str = "/rest/api/3/issueLinkType";
+pub(super) const LINK: &str = "/rest/api/3/issueLink";
 
-fn link_types() -> Value {
+pub(super) fn link_types() -> Value {
     json!({"issueLinkTypes": [
         {"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
         {"id": "2", "name": "Relates", "inward": "relates to", "outward": "relates to"},
@@ -14,37 +14,53 @@ fn link_types() -> Value {
     ]})
 }
 
-fn blocks() -> Value {
+pub(super) fn blocks() -> Value {
     json!({"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"})
 }
 
-/// `ENG-1`'s links after the POST: one entry with `field` set to `other`.
-fn links_with(link_type: Value, field: &str, other: &str) -> Value {
-    json!({"key": "ENG-1", "fields": {"issuelinks": [
-        {"id": "100", "type": link_type, field: {"key": other}}
-    ]}})
+/// `ENG-1` with `entries` as its links.
+pub(super) fn links(entries: Value) -> Value {
+    json!({"key": "ENG-1", "fields": {"issuelinks": entries}})
 }
 
-/// Script the three calls of a link, `ENG-1`'s read-back returning `after`.
-fn script(fake: &FakeJira, after: Value) {
+/// One link entry, `id`, of `link_type`, with `field` set to `other`.
+pub(super) fn entry(id: &str, link_type: Value, field: &str, other: &str) -> Value {
+    json!({"id": id, "type": link_type, field: {"key": other}})
+}
+
+/// `ENG-1`'s links after the POST: one new entry with `field` set to `other`.
+fn links_with(link_type: Value, field: &str, other: &str) -> Value {
+    links(json!([entry("100", link_type, field, other)]))
+}
+
+/// Script the four calls of a link: the types, `ENG-1`'s links `before`,
+/// the POST, and `ENG-1`'s links `after`.
+pub(super) fn script_from(fake: &FakeJira, before: Value, after: Value) {
     fake.on(Method::Get, TYPES).reply(200, link_types());
+    fake.on(Method::Get, "/rest/api/3/issue/ENG-1")
+        .reply(200, before);
     fake.on(Method::Post, LINK).respond(Response::new(201, ""));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-1")
         .reply(200, after);
 }
 
-fn post(type_id: &str, inward: &str, outward: &str) -> Request {
+/// [`script_from`] with no links before.
+fn script(fake: &FakeJira, after: Value) {
+    script_from(fake, links(json!([])), after);
+}
+
+pub(super) fn post(type_id: &str, inward: &str, outward: &str) -> Request {
     Request::post(
         LINK,
         json!({"type": {"id": type_id}, "inwardIssue": {"key": inward}, "outwardIssue": {"key": outward}}),
     )
 }
 
-fn readback() -> Request {
+pub(super) fn readback() -> Request {
     Request::get("/rest/api/3/issue/ENG-1").query("fields", "issuelinks")
 }
 
-fn link(relation: &str) -> Value {
+pub(super) fn link(relation: &str) -> Value {
     json!({"from": "ENG-1", "relation": relation, "to": "ENG-2"})
 }
 
@@ -55,7 +71,12 @@ fn test_outward_phrase_puts_from_inward_and_confirms() {
     let reply = ok(call("jira_link", link("Blocks"), &ready(&fake)));
     assert_eq!(
         fake.requests(),
-        [Request::get(TYPES), post("1", "ENG-1", "ENG-2"), readback()]
+        [
+            Request::get(TYPES),
+            readback(),
+            post("1", "ENG-1", "ENG-2"),
+            readback()
+        ]
     );
     assert_eq!(reply, "Linked: ENG-1 blocks ENG-2 (confirmed on ENG-1).");
 }
@@ -67,7 +88,12 @@ fn test_inward_phrase_puts_from_outward_and_confirms() {
     let reply = ok(call("jira_link", link(" is BLOCKED by "), &ready(&fake)));
     assert_eq!(
         fake.requests(),
-        [Request::get(TYPES), post("1", "ENG-2", "ENG-1"), readback()]
+        [
+            Request::get(TYPES),
+            readback(),
+            post("1", "ENG-2", "ENG-1"),
+            readback()
+        ]
     );
     assert_eq!(
         reply,
@@ -121,8 +147,9 @@ fn test_missing_link_is_reported() {
         script(&fake, after.clone());
         let message = err(call("jira_link", link("blocks"), &ready(&fake)));
         assert!(
-            message
-                .starts_with("Jira accepted the link, but ENG-1 shows no \"Blocks\" link to ENG-2"),
+            message.starts_with(
+                "Jira accepted the link, but ENG-1 shows no new \"Blocks\" link to ENG-2"
+            ),
             "{after}: {message}"
         );
     }
@@ -180,6 +207,8 @@ fn test_linking_an_issue_to_itself_is_refused() {
 fn test_post_failure_is_reported_with_the_sentence() {
     let fake = FakeJira::new();
     fake.on(Method::Get, TYPES).reply(200, link_types());
+    fake.on(Method::Get, "/rest/api/3/issue/ENG-1")
+        .reply(200, links(json!([])));
     fake.on(Method::Post, LINK)
         .reply(404, json!({"errorMessages": ["No issue ENG-2"]}));
     let message = err(call("jira_link", link("blocks"), &ready(&fake)));
@@ -204,6 +233,8 @@ fn test_type_without_an_id_is_sent_by_name() {
         200,
         json!({"issueLinkTypes": [{"name": "Blocks", "inward": "is blocked by", "outward": "blocks"}]}),
     );
+    fake.on(Method::Get, "/rest/api/3/issue/ENG-1")
+        .reply(200, links(json!([])));
     fake.on(Method::Post, LINK).respond(Response::new(201, ""));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-1").reply(
         200,
@@ -215,7 +246,7 @@ fn test_type_without_an_id_is_sent_by_name() {
     );
     ok(call("jira_link", link("blocks"), &ready(&fake)));
     assert_eq!(
-        fake.requests()[1].body.as_ref().unwrap()["type"],
+        fake.requests()[2].body.as_ref().unwrap()["type"],
         json!({"name": "Blocks"})
     );
 }

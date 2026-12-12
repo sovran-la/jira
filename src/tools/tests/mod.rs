@@ -9,6 +9,7 @@ mod edit;
 mod errors;
 mod gate;
 mod link;
+mod link_readback;
 mod reload;
 mod search;
 mod summary;

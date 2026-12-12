@@ -1,5 +1,6 @@
-//! `jira_link`: "`from` <relation> `to`", with the direction confirmed by
-//! reading `from`'s links back.
+//! `jira_link`: "`from` <relation> `to`", with the direction checked by
+//! reading `from`'s links before and after, and judging only the link the
+//! call added.
 
 use super::args::{self, schema};
 use super::summary;
@@ -11,6 +12,7 @@ use crate::server::{AppContext, Session};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sml_mcps::{CallToolResult, Result, Tool, ToolEnv};
+use std::collections::HashSet;
 
 pub const NAME: &str = "jira_link";
 
@@ -84,12 +86,18 @@ fn link(session: &Session, args: Args) -> Outcome {
         &Request::get("/rest/api/3/issueLinkType"),
     )?;
     let relation = resolve::relation(&types.issue_link_types, phrase)?;
+    let sentence = format!("{from} {} {to}", relation.phrase());
+
+    let (before, _) = read_links(
+        session,
+        from,
+        &format!("reading {from}'s links before linking"),
+    )?;
     let ends = resolve::link_ends(relation.direction, from, to);
     let type_ref = match &relation.link_type.id {
         Some(id) => json!({"id": id}),
         None => json!({"name": relation.link_type.name}),
     };
-    let sentence = format!("{from} {} {to}", relation.phrase());
     client.send_ignoring_body(
         &format!("linking {sentence}"),
         &Request::post(
@@ -103,52 +111,89 @@ fn link(session: &Session, args: Args) -> Outcome {
     )?;
 
     let action = format!("reading {from}'s links to confirm the new one");
-    let value: Value = client.json(
-        &action,
-        &Request::get(format!("/rest/api/3/issue/{from}")).query("fields", "issuelinks"),
-    )?;
-    let issue: Issue = parse(&action, &value)?;
-    confirm(&issue, &relation, from, to, &sentence)?;
+    let (after, value) = read_links(session, from, &action)?;
+    let existed: HashSet<&str> = before
+        .fields
+        .issuelinks
+        .iter()
+        .filter_map(|entry| entry.id.as_deref())
+        .collect();
+    let text = confirm(&after, &existed, &relation, from, to, &sentence)?;
     if args.raw.unwrap_or(false) {
         return Ok(summary::raw(&value));
     }
-    Ok(format!("Linked: {sentence} (confirmed on {from})."))
+    Ok(text)
 }
 
-/// Whether `issue` (`from`) now shows a link of the relation's type to `to`
-/// reading the way it was asked. A symmetric phrase (`relates to`) reads
-/// right either way.
+/// `GET /rest/api/3/issue/{key}?fields=issuelinks`, as an [`Issue`] and as
+/// sent.
+fn read_links(
+    session: &Session,
+    key: &str,
+    action: &str,
+) -> std::result::Result<(Issue, Value), Failure> {
+    let value: Value = session.client.json(
+        action,
+        &Request::get(format!("/rest/api/3/issue/{key}")).query("fields", "issuelinks"),
+    )?;
+    Ok((parse(action, &value)?, value))
+}
+
+/// Judge the link this call added: an entry on `after` (`from`) of the
+/// relation's type to `to` whose ID wasn't among `existed` (its IDs before
+/// the POST). One reading as asked, or a symmetric phrase, confirms it; one
+/// reading the other way is reported as backwards, whatever was already
+/// there. With no new entry, a link already reading as asked before the POST
+/// means Jira kept the existing one and added nothing, and says so;
+/// otherwise nothing shows. Entries without an ID can't be told old from new
+/// and are ignored.
+///
+/// What this proves: the POST mapping ([`resolve::link_ends`]) agrees with
+/// how a link entry reads ([`resolve::reading`]). It doesn't prove that model
+/// of Jira's GET shape; the live suite pins that.
 fn confirm(
-    issue: &Issue,
+    after: &Issue,
+    existed: &HashSet<&str>,
     relation: &Relation,
     from: &str,
     to: &str,
     sentence: &str,
-) -> std::result::Result<(), Failure> {
-    let readings: Vec<resolve::Direction> = issue
+) -> std::result::Result<String, Failure> {
+    let reads_as_asked =
+        |d: &resolve::Direction| *d == relation.direction || relation.is_symmetric();
+    let matching: Vec<(bool, resolve::Direction)> = after
         .fields
         .issuelinks
         .iter()
         .filter(|entry| same_type(&entry.link_type, &relation.link_type))
-        .filter_map(resolve::reading)
-        .filter(|(_, other)| other.key.eq_ignore_ascii_case(to))
-        .map(|(direction, _)| direction)
+        .filter_map(|entry| {
+            let id = entry.id.as_deref()?;
+            let (direction, other) = resolve::reading(entry)?;
+            other
+                .key
+                .eq_ignore_ascii_case(to)
+                .then(|| (!existed.contains(id), direction))
+        })
         .collect();
-    if readings
-        .iter()
-        .any(|d| *d == relation.direction || relation.is_symmetric())
-    {
-        return Ok(());
+    let new: Vec<resolve::Direction> = matching.iter().filter(|m| m.0).map(|m| m.1).collect();
+    if new.iter().any(reads_as_asked) {
+        return Ok(format!("Linked: {sentence} (confirmed on {from})."));
     }
-    if let Some(found) = readings.first() {
+    if let Some(found) = new.first() {
         return Err(Failure::Message(format!(
             "Jira recorded the link backwards: {from} shows \"{}\", not \"{sentence}\". \
              Remove it in Jira and report this; the link direction mapping needs fixing.",
             summary::link_sentence(from, &relation.link_type, *found, to)
         )));
     }
+    if matching.iter().any(|m| reads_as_asked(&m.1)) {
+        return Ok(format!(
+            "Already linked: {sentence}. {from} showed this link before the call, and \
+             Jira added no second one."
+        ));
+    }
     Err(Failure::Message(format!(
-        "Jira accepted the link, but {from} shows no {:?} link to {to} afterwards, so \
+        "Jira accepted the link, but {from} shows no new {:?} link to {to} afterwards, so \
          \"{sentence}\" isn't confirmed. Check {from} in Jira.",
         relation.link_type.name
     )))
