@@ -8,11 +8,15 @@ mod create_errors;
 mod edit;
 mod errors;
 mod gate;
+mod link;
 mod search;
 mod summary;
+mod transition;
 mod view;
 
-use super::{CommentTool, CreateTool, EditTool, SearchTool, TOOL_NAMES, ViewTool};
+use super::{
+    CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TOOL_NAMES, TransitionTool, ViewTool,
+};
 use crate::config::Config;
 use crate::jira::fake::FakeJira;
 use crate::server::AppContext;
@@ -43,6 +47,8 @@ pub(super) fn call(name: &str, args: Value, context: &AppContext) -> CallToolRes
         "jira_create" => CreateTool.call(args, context),
         "jira_edit" => EditTool.call(args, context),
         "jira_comment" => CommentTool.call(args, context),
+        "jira_link" => LinkTool.call(args, context),
+        "jira_transition" => TransitionTool.call(args, context),
         other => panic!("no tool {other}"),
     }
 }
@@ -80,6 +86,8 @@ pub(super) fn valid_args(name: &str) -> Value {
         "jira_create" => json!({"summary": "New"}),
         "jira_edit" => json!({"key": "ENG-1", "summary": "New"}),
         "jira_comment" => json!({"key": "ENG-1", "body": "Hi"}),
+        "jira_link" => json!({"from": "ENG-1", "relation": "blocks", "to": "ENG-2"}),
+        "jira_transition" => json!({"key": "ENG-1"}),
         other => panic!("no tool {other}"),
     }
 }

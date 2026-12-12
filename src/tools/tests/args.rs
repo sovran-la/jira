@@ -5,7 +5,9 @@ use super::{call, err, ready, valid_args};
 use crate::jira::fake::FakeJira;
 use crate::server::AppContext;
 use crate::tools::args::{issue_key, project_key};
-use crate::tools::{CommentTool, CreateTool, EditTool, SearchTool, TOOL_NAMES, ViewTool};
+use crate::tools::{
+    CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TOOL_NAMES, TransitionTool, ViewTool,
+};
 use serde_json::{Value, json};
 use sml_mcps::Tool;
 
@@ -44,6 +46,8 @@ fn test_missing_required_arguments_are_refused() {
         ("jira_create", "summary"),
         ("jira_edit", "key"),
         ("jira_comment", "body"),
+        ("jira_link", "relation"),
+        ("jira_transition", "key"),
     ] {
         let mut args = valid_args(name);
         args.as_object_mut().unwrap().remove(missing);
@@ -99,6 +103,11 @@ fn test_blank_required_text_is_refused() {
         json!({"key": "ENG-1", "body": " "}),
         "`body` must not be empty",
     );
+    refused(
+        "jira_link",
+        json!({"from": "ENG-1", "relation": "", "to": "ENG-2"}),
+        "`relation` must not be empty",
+    );
 }
 
 #[test]
@@ -119,6 +128,11 @@ fn test_malformed_keys_are_refused_before_reaching_a_url() {
             "must be an issue key like ENG-123",
         );
     }
+    refused(
+        "jira_link",
+        json!({"from": "ENG-1", "relation": "blocks", "to": "nope"}),
+        "`to` must be an issue key",
+    );
     refused(
         "jira_create",
         json!({"summary": "x", "parent": "ENG"}),
@@ -151,12 +165,14 @@ fn tools() -> Vec<Box<dyn Tool<AppContext>>> {
         Box::new(CreateTool),
         Box::new(EditTool),
         Box::new(CommentTool),
+        Box::new(LinkTool),
+        Box::new(TransitionTool),
     ]
 }
 
 #[test]
 fn test_every_schema_describes_every_argument_and_allows_no_others() {
-    let expected: [(&str, &[&str], &[&str]); 5] = [
+    let expected: [(&str, &[&str], &[&str]); 7] = [
         ("jira_search", &["jql", "limit", "fields", "raw"], &["jql"]),
         ("jira_view", &["key", "comments", "raw"], &["key"]),
         (
@@ -179,6 +195,12 @@ fn test_every_schema_describes_every_argument_and_allows_no_others() {
             &["key"],
         ),
         ("jira_comment", &["key", "body", "raw"], &["key", "body"]),
+        (
+            "jira_link",
+            &["from", "relation", "to", "raw"],
+            &["from", "relation", "to"],
+        ),
+        ("jira_transition", &["key", "to", "raw"], &["key"]),
     ];
     let tools = tools();
     assert_eq!(tools.len(), expected.len());

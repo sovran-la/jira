@@ -12,8 +12,10 @@ mod comment;
 mod create;
 mod edit;
 pub mod gate;
+mod link;
 mod search;
 pub mod summary;
+mod transition;
 mod view;
 
 #[cfg(test)]
@@ -22,7 +24,9 @@ mod tests;
 pub use comment::CommentTool;
 pub use create::CreateTool;
 pub use edit::EditTool;
+pub use link::LinkTool;
 pub use search::SearchTool;
+pub use transition::TransitionTool;
 pub use view::ViewTool;
 
 use crate::jira::resolve::ResolveError;
@@ -33,21 +37,25 @@ use serde_json::Value;
 use sml_mcps::{CallToolResult, Server};
 
 /// Every tool this server advertises, in the order [`register_all`] adds them.
-pub const TOOL_NAMES: [&str; 5] = [
+pub const TOOL_NAMES: [&str; 7] = [
     "jira_search",
     "jira_view",
     "jira_create",
     "jira_edit",
     "jira_comment",
+    "jira_link",
+    "jira_transition",
 ];
 
-/// Register all five tools on `server`.
+/// Register all seven tools on `server`.
 pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
     server.add_tool(SearchTool)?;
     server.add_tool(ViewTool)?;
     server.add_tool(CreateTool)?;
     server.add_tool(EditTool)?;
     server.add_tool(CommentTool)?;
+    server.add_tool(LinkTool)?;
+    server.add_tool(TransitionTool)?;
     Ok(())
 }
 
