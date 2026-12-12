@@ -9,6 +9,8 @@
 //! | [`fake::FakeJira`] | the scripted transport tests use |
 //! | [`Client`] | the logic over any transport: 429 retry, [`Error`] mapping, JSON |
 //! | [`types`] | response shapes |
+//! | [`issues`] | issue-level response shapes the tools read |
+//! | [`resolve`] | assignee, issue type and link relation lookups |
 //!
 //! ```no_run
 //! use sovran_jira::jira::{Client, HttpJira, Request};
@@ -25,6 +27,8 @@ mod client;
 mod error;
 pub mod fake;
 mod http;
+pub mod issues;
+pub mod resolve;
 mod transport;
 pub mod types;
 
