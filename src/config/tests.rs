@@ -118,7 +118,7 @@ fn test_wrong_type_is_a_parse_error() {
     let paths = dir.paths();
     write_raw(
         &paths,
-        "site = \"s\"\nemail = \"e\"\ndefault_project = \"ENG\"\nprojects = \"ENG\"\n",
+        "site = \"https://acme.atlassian.net\"\nemail = \"e\"\ndefault_project = \"ENG\"\nprojects = \"ENG\"\n",
     );
     assert!(matches!(
         Config::load(&paths),
@@ -144,7 +144,7 @@ fn test_default_not_in_projects_is_invalid_on_load() {
     let paths = dir.paths();
     write_raw(
         &paths,
-        "site = \"s\"\nemail = \"e\"\ndefault_project = \"WEB\"\nprojects = [\"ENG\", \"OPS\"]\n",
+        "site = \"https://acme.atlassian.net\"\nemail = \"e\"\ndefault_project = \"WEB\"\nprojects = [\"ENG\", \"OPS\"]\n",
     );
     let err = Config::load(&paths).unwrap_err();
     assert!(matches!(err, ConfigError::Invalid { .. }), "{err:?}");
@@ -159,7 +159,7 @@ fn test_empty_projects_is_invalid_on_load() {
     let paths = dir.paths();
     write_raw(
         &paths,
-        "site = \"s\"\nemail = \"e\"\ndefault_project = \"ENG\"\nprojects = []\n",
+        "site = \"https://acme.atlassian.net\"\nemail = \"e\"\ndefault_project = \"ENG\"\nprojects = []\n",
     );
     let err = Config::load(&paths).unwrap_err();
     assert!(err.to_string().contains("at least one project"), "{err}");

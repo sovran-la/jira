@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 mod fs;
 #[cfg(test)]
+mod site_tests;
+#[cfg(test)]
 pub(crate) mod test_dir;
 #[cfg(test)]
 mod tests;
@@ -28,6 +30,9 @@ pub const CONFIG_FILE_NAME: &str = "config.toml";
 
 /// File name of the API token inside the state directory.
 pub const TOKEN_FILE_NAME: &str = "token";
+
+/// The only scheme a saved `site` may have.
+const HTTPS: &str = "https://";
 
 /// The first line of every config `install` writes, as the plan shows it.
 const HEADER: &str = "# ~/.sovran/jira/config.toml - written by `sovran_jira install`\n";
@@ -130,8 +135,25 @@ impl Config {
         remove_if_present(&path).map_err(|source| ConfigError::Io { path, source })
     }
 
-    /// At least one project, and the default is one of them.
+    /// An `https://` site, at least one project, and the default is one of
+    /// them.
+    ///
+    /// The site is checked because every call sends the email and token as
+    /// Basic auth: over plain `http://` (a hand edit; install always writes
+    /// `https://`) that would put the token on the wire in clear.
     pub fn validate(&self) -> Result<(), String> {
+        let host = self
+            .site
+            .get(..HTTPS.len())
+            .filter(|scheme| scheme.eq_ignore_ascii_case(HTTPS))
+            .map(|_| &self.site[HTTPS.len()..]);
+        if host.is_none_or(|host| host.trim().is_empty()) {
+            return Err(format!(
+                "`site` {:?} must be an https:// address, like \"https://acme.atlassian.net\": \
+                 the API token is sent with every call and must not go over plain http",
+                self.site
+            ));
+        }
         if self.projects.is_empty() {
             return Err("`projects` is empty; at least one project is required".into());
         }
