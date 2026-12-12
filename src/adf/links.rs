@@ -5,8 +5,9 @@
 //! its destination, where the destination is a browse URL on the site,
 //! becomes an `inlineCard`, exactly as the bare URL would. ADF → markdown
 //! writes a card that way when a bare key or URL would run into the text
-//! beside it. A link mark never renders like that (its text equal to an
-//! autolinkable href renders as `<url>`), so no link turns into a card.
+//! beside it. A link mark never renders like that: when its text, joined
+//! across nodes and with no strong/em/strike/code, equals an autolinkable
+//! href it renders as `<url>`, so no link turns into a card.
 
 use pulldown_cmark::{CowStr, Event, LinkType, Tag, TagEnd};
 use serde_json::{Value, json};
@@ -39,7 +40,9 @@ pub(super) struct Candidate {
     /// The card's URL, canonical on the configured site.
     card: String,
     text: String,
-    /// Text nodes the builder made for the link's content.
+    /// Where the builder put the link's first node in its container.
+    start: Option<usize>,
+    /// Nodes the builder made for the link's content.
     nodes: usize,
 }
 
@@ -59,13 +62,13 @@ impl CardLink {
                         dest: dest_url.to_string(),
                         card,
                         text: String::new(),
+                        start: None,
                         nodes: 0,
                     });
             }
             Event::Text(text) => {
                 if let Some(open) = &mut self.open {
                     open.text.push_str(text);
-                    open.nodes += usize::from(!text.is_empty());
                 }
             }
             // Ended by the builder through `take`.
@@ -76,6 +79,16 @@ impl CardLink {
         }
     }
 
+    /// The builder is about to push an inline node at `index` of its
+    /// current container. Text that goes elsewhere (an image's alt text)
+    /// never gets here.
+    pub(super) fn pushing(&mut self, index: usize) {
+        if let Some(open) = &mut self.open {
+            open.start.get_or_insert(index);
+            open.nodes += 1;
+        }
+    }
+
     /// The link that just ended, if it was a candidate.
     pub(super) fn take(&mut self) -> Option<Candidate> {
         self.open.take()
@@ -83,13 +96,15 @@ impl CardLink {
 }
 
 impl Candidate {
-    /// Replaces the link's text nodes, the last ones in `children`, with a
-    /// card when the text is exactly the destination.
+    /// Replaces the link's nodes with a card when its text is exactly the
+    /// destination, and only when they are exactly the last nodes of
+    /// `children`: anything else in between means they went elsewhere.
     pub(super) fn replace(self, children: &mut Vec<Value>) {
-        if self.text != self.dest || self.nodes == 0 || self.nodes > children.len() {
+        let Some(start) = self.start else { return };
+        if self.text != self.dest || children.len().checked_sub(start) != Some(self.nodes) {
             return;
         }
-        children.truncate(children.len() - self.nodes);
+        children.truncate(start);
         children.push(json!({"type": "inlineCard", "attrs": {"url": self.card}}));
     }
 }

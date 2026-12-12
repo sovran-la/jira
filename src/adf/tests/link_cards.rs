@@ -161,6 +161,53 @@ fn test_escapes_splitting_the_text_still_match() {
 }
 
 #[test]
+fn test_self_link_in_image_alt_text_keeps_the_text_before_the_image() {
+    let img = "http://img/x.png";
+    let strong = marked("bar", json!([{"type": "strong"}]));
+    let cases: Vec<(String, Value)> = vec![
+        (
+            format!("foo ![a [{U}]({U})]({img})"),
+            json!([text("foo "), link(&format!("a {U}"), img)]),
+        ),
+        (
+            format!("foo **bar** ![[{U}]({U})]({img}) baz"),
+            json!([text("foo "), strong, text(" "), link(U, img), text(" baz")]),
+        ),
+        // Escapes and entities split the link text into several events.
+        (
+            format!("a b c ![[https://acme.atlassian.net/browse/ENG\\-7]({U})]({img})"),
+            json!([text("a b c "), link(U, img)]),
+        ),
+        (
+            format!("a *b* c ![[https://acme.atlassian.net/browse/ENG&#45;7]({U})]({img})"),
+            json!([
+                text("a "),
+                marked("b", json!([{"type": "em"}])),
+                text(" c "),
+                link(U, img)
+            ]),
+        ),
+    ];
+    for (markdown, expected) in cases {
+        assert_eq!(inline(&markdown), expected, "{markdown:?}");
+    }
+}
+
+#[test]
+fn test_link_card_as_first_content_of_a_tight_list_item() {
+    // The item's implicit paragraph opens inside the link.
+    let items = to_content(&format!("- [{U}]({U})\n- x[{U}]({U})y"));
+    let item = |content: Value| json!({"type": "listItem", "content": [para(content)]});
+    assert_eq!(
+        items,
+        json!([{"type": "bulletList", "content": [
+            item(json!([card(U)])),
+            item(json!([text("x"), card(U), text("y")])),
+        ]}])
+    );
+}
+
+#[test]
 fn test_link_marks_to_browse_urls_never_come_back_as_cards() {
     let spaced = "https://acme.atlassian.net/browse/ENG-7?q=a b";
     for (href, markdown) in [
@@ -172,6 +219,25 @@ fn test_link_marks_to_browse_urls_never_come_back_as_cards() {
         assert_eq!(rendered, markdown);
         assert_eq!(to_content(&rendered), content, "{rendered:?}");
     }
+    // The text equals the href only once its nodes are joined: one part
+    // split off, or carrying a mark markdown drops.
+    let head = "https://acme.atlassian.net/browse/";
+    let underlined = json!([{"type": "underline"}, {"type": "link", "attrs": {"href": U}}]);
+    for split in [
+        json!([link(head, U), link("ENG-7", U)]),
+        json!([link(head, U), marked("ENG-7", underlined)]),
+        json!([link(head, U), link("ENG", U), link("-7", U)]),
+    ] {
+        let rendered = from_content(json!([para(split.clone())]));
+        assert_eq!(rendered, format!("<{U}>"), "{split}");
+        assert_eq!(to_content(&rendered), json!([para(json!([link(U, U)]))]));
+    }
+    // Formatting the author chose keeps the explicit form, still a link.
+    let bold = json!([{"type": "strong"}, {"type": "link", "attrs": {"href": U}}]);
+    let content = json!([para(json!([link(head, U), marked("ENG-7", bold)]))]);
+    let rendered = from_content(content.clone());
+    assert_eq!(rendered, format!("[{head}**ENG-7**]({U})"));
+    assert_eq!(to_content(&rendered), content, "{rendered:?}");
 }
 
 #[test]

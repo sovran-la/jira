@@ -35,6 +35,33 @@ fn test_cards_with_query_or_fragment() {
 }
 
 #[test]
+fn test_cards_ending_in_characters_a_bare_url_would_drop() {
+    // A bare URL token stops before trailing `.,:;!?')]}`, so these always
+    // take the explicit form, even where nothing follows.
+    let base = "https://acme.atlassian.net/browse/ENG-7";
+    let strong = json!([{"type": "strong"}]);
+    for (query, written) in [
+        ("?x=1)", format!("[{base}?x=1)](<{base}?x=1)>)")),
+        ("?x=!", format!("[{base}?x=!]({base}?x=!)")),
+        ("?a=(b)", format!("[{base}?a=(b)](<{base}?a=(b)>)")),
+        ("?x=[y]", format!("[{base}?x=\\[y\\]]({base}?x=[y])")),
+        ("?x=a.", format!("[{base}?x=a.]({base}?x=a.)")),
+    ] {
+        let url = format!("{base}{query}");
+        assert_stable(json!([card(&url)]), &written);
+        assert_stable(
+            json!([card(&url), marked("x", strong.clone())]),
+            &format!("{written}**x**"),
+        );
+        assert_stable(
+            json!([card(&url), {"type": "hardBreak"}, text("x")]),
+            &format!("{written}\\\nx"),
+        );
+        assert_stable(json!([card(&url), text(" x")]), &format!("{written} x"));
+    }
+}
+
+#[test]
 fn test_cards_on_other_hosts() {
     // Markdown → ADF only makes cards for the configured site, so these
     // come back as links: the URL survives intact.

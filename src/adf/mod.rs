@@ -31,8 +31,10 @@
 //!   next to its neighbours: the bare key when its URL is exactly
 //!   `http(s)://<any host>/browse/KEY` and the key stands alone (`ENG-7.`),
 //!   else the bare URL (`url**x**`), else, when a word character or other
-//!   text would run into it, `[url](url)` for a browse URL on any host and
-//!   `<url>` for any other URL (`[url](url)x`).
+//!   text would run into it or the URL ends in punctuation a bare URL
+//!   leaves out (`)`, `.`), `[url](url)` for a browse URL on any host,
+//!   `<url>` for any other autolinkable URL, else `[url](url)`
+//!   (`[url](url)x`).
 //!
 //! Round trips: every construct in the round-trip corpus and the fixtures
 //! (`tests/round_trip.rs`, `tests/fixtures.rs`) normalises once through

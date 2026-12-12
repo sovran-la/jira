@@ -137,6 +137,27 @@ fn test_formatting_further_back_decides_the_form() {
         json!([marked("l.", link), card(U7), marked("x", strong.clone())]),
         &format!("[l.](https://e.com){U7}**x**"),
     );
+    // Even bold inside the link: its `**` closes before the `]`.
+    let bold_link =
+        json!([{"type": "strong"}, {"type": "link", "attrs": {"href": "https://e.com"}}]);
+    assert_stable(
+        json!([
+            marked("l.", bold_link),
+            card(U7),
+            marked("x", strong.clone())
+        ]),
+        &format!("[**l.**](https://e.com){U7}**x**"),
+    );
+    // Bold punctuation before the card leaves the bold open: the word after
+    // shares the run, so the card must not be a bare URL.
+    assert_stable(
+        json!([
+            marked("(", strong.clone()),
+            card(U7),
+            marked("x", strong.clone())
+        ]),
+        &format!("**({}x**", explicit(U7)),
+    );
     // Bold punctuation on both sides: the card may share the bold run, but
     // which is not worked out, so the explicit form is used.
     assert_stable(

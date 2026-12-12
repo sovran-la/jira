@@ -3,10 +3,13 @@
 //!
 //! 1. the bare key, for a browse URL with nothing after the key, where
 //!    [`smart_links::split`] would read the key on its own;
-//! 2. the bare URL, where it would read the whole URL as one token;
+//! 2. the bare URL, where it would read the whole URL as one token (never
+//!    for a URL ending in punctuation such as `)` or `.`, which a bare URL
+//!    leaves out);
 //! 3. otherwise `[url](url)` for a browse URL (on any host: ADF does not say
 //!    which site it came from), which [`super::links`] turns back into a
-//!    card, and `<url>` for any other URL, which keeps at least the link.
+//!    card; `<url>` for any other autolinkable URL, else `[url](url)`, which
+//!    keep at least the link.
 //!
 //! Neighbours are judged as markdown → ADF will see them. A node that is not
 //! text or a break (a mention, date, another card) renders as text whose
@@ -33,7 +36,7 @@ pub(super) fn card(url: &str, nodes: &[Value], i: usize) -> String {
         }
     }
     let url_alone = match following(nodes, i, url) {
-        After::Separate => true,
+        After::Separate => smart_links::url_token(url) == url,
         After::Joins(text) => smart_links::url_token(&format!("{url}{text}")) == url,
         After::Lost => false,
     };

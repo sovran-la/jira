@@ -6,7 +6,7 @@ use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
 
 use super::frames::{Frame, Kind, frame};
-use super::inline_adf::{self, Mark};
+use super::inline_adf::{self, Mark, pop_mark};
 use super::links::{self, CardLink};
 use super::smart_links::Site;
 
@@ -138,7 +138,8 @@ impl<'s> Builder<'s> {
             TagEnd::Strikethrough => pop_mark(&mut self.marks, |m| *m == Mark::Strike),
             TagEnd::Link => {
                 pop_mark(&mut self.marks, |m| matches!(m, Mark::Link(_)));
-                if let Some(link) = self.link.take() {
+                // A link in an image's alt text made no nodes of its own.
+                if let Some(link) = self.link.take().filter(|_| self.image.is_none()) {
                     link.replace(&mut self.top().children);
                 }
             }
@@ -202,6 +203,8 @@ impl<'s> Builder<'s> {
         ) {
             self.frames.push(frame(Kind::ImplicitParagraph));
         }
+        let index = self.top().children.len();
+        self.link.pushing(index);
         self.top().children.push(node);
     }
 
@@ -287,12 +290,6 @@ impl<'s> Builder<'s> {
         }
         let content = self.frames.pop().map(|f| f.children).unwrap_or_default();
         json!({"type": "doc", "version": 1, "content": content})
-    }
-}
-
-fn pop_mark(marks: &mut Vec<Mark>, is: impl Fn(&Mark) -> bool) {
-    if let Some(index) = marks.iter().rposition(is) {
-        marks.remove(index);
     }
 }
 
