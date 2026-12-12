@@ -8,7 +8,8 @@
 //!
 //! | file | job |
 //! |---|---|
-//! | `walkthrough.rs` | steps 1-5 in order, the recap, and the save |
+//! | `walkthrough.rs` | steps 1-5 in order, and the recap |
+//! | `save.rs` | the token and config writes, and their rollback |
 //! | `prompt.rs` | line, hidden, yes/no and pick-one prompts; [`Stop`] |
 //! | `site.rs` | URL trimming and the `serverInfo` check |
 //! | `account.rs` | email, token, `/myself` and the who-is-this confirm |
@@ -18,6 +19,7 @@
 pub mod account;
 pub mod projects;
 pub mod prompt;
+mod save;
 pub mod site;
 mod uninstall;
 mod walkthrough;

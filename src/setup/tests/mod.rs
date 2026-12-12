@@ -6,6 +6,7 @@ mod hooks_tests;
 mod projects_lookup_tests;
 mod projects_tests;
 mod prompt_tests;
+mod save_tests;
 mod site_tests;
 mod uninstall_tests;
 mod walkthrough_tests;

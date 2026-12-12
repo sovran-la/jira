@@ -2,8 +2,9 @@
 //! factory and state directory. Nothing is written until the recap gets a yes.
 
 use super::prompt::{HiddenInput, Prompt, Stop};
+use super::save::save;
 use super::{Connect, account, projects, site};
-use crate::config::{Config, Paths, remove_if_present, write_atomic};
+use crate::config::{Config, Paths};
 use crate::secret;
 use std::io::{BufRead, Write};
 
@@ -136,42 +137,4 @@ fn recap(
     };
     prompt.say(format!("  MCP clients:   {clients}"))?;
     prompt.say("")
-}
-
-/// Write the token, then the config. Each write is atomic, so a failed one
-/// leaves its own file as it was; if the config fails after the token was
-/// written, the token goes back to what it was (or away, if there was none).
-/// A state directory this created is removed again on failure.
-fn save(paths: &Paths, config: &Config, token: &str) -> Result<(), Stop> {
-    let dir_existed = paths.dir().exists();
-    let remove_new_dir = || {
-        if !dir_existed {
-            let _ = std::fs::remove_dir(paths.dir());
-        }
-    };
-    let token_file = paths.token_file();
-    let token_before = std::fs::read(&token_file).ok();
-    if let Err(err) = secret::write(paths, token) {
-        remove_new_dir();
-        return Err(Stop::Failed(format!("Couldn't save the API token: {err}.")));
-    }
-    let Err(err) = config.save(paths) else {
-        return Ok(());
-    };
-    let message = format!("Couldn't save the config: {err}.");
-    let restored = match token_before {
-        Some(bytes) => write_atomic(&token_file, &bytes, secret::TOKEN_MODE),
-        None => remove_if_present(&token_file),
-    };
-    match restored {
-        Ok(()) => {
-            remove_new_dir();
-            Err(Stop::Failed(message))
-        }
-        Err(err) => Err(Stop::SaveFailed(format!(
-            "{message} Putting the previous API token back also failed ({err}); \
-             check {} by hand.",
-            token_file.display()
-        ))),
-    }
 }

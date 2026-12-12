@@ -6,6 +6,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(test)]
+mod tests;
+
 /// Create `dir` (and its parents) `0700` if missing. When `dir` itself already
 /// exists with group or other bits set, tighten it to `0700`: it is this
 /// program's own directory and holds the token, so a loose mode left by
@@ -29,6 +32,33 @@ pub(crate) fn ensure_dir(dir: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// `dir` and each of its ancestors that doesn't exist yet, deepest first:
+/// what [`ensure_dir`] would create. An ancestor that can't be checked counts
+/// as existing, so [`remove_empty_dirs`] never touches it.
+pub(crate) fn missing_dirs(dir: &Path) -> Vec<PathBuf> {
+    dir.ancestors()
+        .take_while(|path| {
+            !path.as_os_str().is_empty()
+                && matches!(
+                    std::fs::symlink_metadata(path),
+                    Err(err) if err.kind() == io::ErrorKind::NotFound
+                )
+        })
+        .map(Path::to_path_buf)
+        .collect()
+}
+
+/// Remove each of `dirs`, in order, that is an empty directory. Anything
+/// else (a directory with something in it, a file, one already gone) is left
+/// as it is. Given [`missing_dirs`]'s list, this undoes what [`ensure_dir`]
+/// created and nothing more.
+pub(crate) fn remove_empty_dirs(dirs: &[PathBuf]) {
+    for dir in dirs {
+        // Fails, harmlessly, unless `dir` is an empty directory.
+        let _ = std::fs::remove_dir(dir);
+    }
 }
 
 /// Replace `path` with `bytes` through a temp file in the same directory and a

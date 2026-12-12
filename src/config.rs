@@ -20,7 +20,7 @@ pub(crate) mod test_dir;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use fs::{ensure_dir, remove_if_present, write_atomic};
+pub(crate) use fs::{ensure_dir, missing_dirs, remove_empty_dirs, remove_if_present, write_atomic};
 
 /// Where the state lives, relative to the home directory.
 pub const STATE_DIR: &str = ".sovran/jira";
