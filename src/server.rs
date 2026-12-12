@@ -2,9 +2,10 @@
 //! up. One process per client, started and stopped by the client; there is
 //! nothing shared between sessions, so there is no daemon.
 //!
-//! The config and token are loaded once, when `serve` starts. Missing or
-//! unusable, the server still starts and every tool says what to do (see
-//! [`crate::tools::gate`]).
+//! The config and token are read at the start of every tool call, so
+//! rerunning `install` takes effect without restarting the client. Missing
+//! or unusable, the server still starts and every tool says what to do (see
+//! [`crate::tools::gate`]). The `instructions` are computed once, at start.
 
 mod context;
 mod instructions;
@@ -12,7 +13,7 @@ mod instructions;
 #[cfg(test)]
 mod tests;
 
-pub use context::{AppContext, Session};
+pub use context::{AppContext, Connect, Session};
 pub use instructions::{instructions, project_names};
 
 use crate::config::{Config, Paths};
@@ -39,9 +40,10 @@ fn connect(config: &Config, token: &str) -> Client {
     Client::new(HttpJira::new(&config.site, &config.email, token))
 }
 
-/// The `on_serve` hook: load the setup, build the server and run it on stdio.
+/// The `on_serve` hook: build the server and run it on stdio, reading the
+/// setup from the home directory on every tool call.
 pub fn serve(_args: &[String]) -> CommandResult {
-    let context = AppContext::load(Paths::from_home(), connect);
+    let context = AppContext::from_paths(Paths::from_home(), connect);
     let mut server = build_server(instructions(&context))?;
 
     eprintln!("{} {} starting", crate::SERVER_NAME, crate::SERVER_VERSION);

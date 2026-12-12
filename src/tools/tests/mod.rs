@@ -9,6 +9,7 @@ mod edit;
 mod errors;
 mod gate;
 mod link;
+mod reload;
 mod search;
 mod summary;
 mod transition;

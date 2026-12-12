@@ -14,7 +14,7 @@ use std::fmt::Write;
 /// are listed alone and the server still starts.
 pub fn instructions(context: &AppContext) -> String {
     match context.session() {
-        Ok(session) => ready(session, project_names(session)),
+        Ok(session) => ready(&session, project_names(&session)),
         Err(message) => format!(
             "The jira_* tools can't reach Jira from this computer yet; each one will reply \
              with the following until it's fixed. {message}"

@@ -108,8 +108,9 @@ impl Failure {
 /// What a tool's work produces: the text to show, or why not.
 pub(crate) type Outcome = Result<String, Failure>;
 
-/// Gate, parse `args` as `A`, then `work`. The gate comes first, so a tool
-/// that isn't set up sends nothing whatever it was given.
+/// Gate, parse `args` as `A`, then `work`. The gate comes first (and reads
+/// the setup from disk afresh, see [`AppContext::session`]), so a tool that
+/// isn't set up sends nothing whatever it was given.
 pub(crate) fn run<A: DeserializeOwned>(
     tool: &str,
     args: Value,
@@ -120,7 +121,7 @@ pub(crate) fn run<A: DeserializeOwned>(
         Ok(session) => session,
         Err(message) => return CallToolResult::text(message),
     };
-    let outcome = args::parse::<A>(tool, args).and_then(|args| work(session, args));
+    let outcome = args::parse::<A>(tool, args).and_then(|args| work(&session, args));
     match outcome {
         Ok(text) => CallToolResult::text(text),
         Err(failure) => failure.into_result(),

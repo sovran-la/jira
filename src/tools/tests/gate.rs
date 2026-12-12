@@ -9,7 +9,7 @@ use crate::secret;
 use crate::server::AppContext;
 use crate::tools::TOOL_NAMES;
 use crate::tools::gate::NOT_SET_UP;
-use std::cell::Cell;
+use std::sync::{Arc, Mutex};
 
 #[test]
 fn test_the_not_set_up_message_is_the_plans() {
@@ -20,15 +20,25 @@ fn test_the_not_set_up_message_is_the_plans() {
     );
 }
 
-/// Load a context from `dir` with a connect hook that records whether it ran
-/// and hands back `fake`'s client.
-fn load(dir: &TestDir, fake: &FakeJira) -> (AppContext, bool) {
-    let connected = Cell::new(false);
-    let context = AppContext::load(Ok(dir.paths()), |_, _| {
-        connected.set(true);
+/// Every config and token a context's connect hook was handed, in order.
+pub(super) type Connects = Arc<Mutex<Vec<(Config, String)>>>;
+
+/// A context reading `dir` on every call, with a connect hook that records
+/// what it was handed and returns `fake`'s client.
+pub(super) fn from_dir(dir: &TestDir, fake: &FakeJira) -> (AppContext, Connects) {
+    let connects = Connects::default();
+    let (seen, fake) = (connects.clone(), fake.clone());
+    let context = AppContext::from_paths(Ok(dir.paths()), move |config, token| {
+        seen.lock()
+            .unwrap()
+            .push((config.clone(), token.to_string()));
         fake.client()
     });
-    (context, connected.get())
+    (context, connects)
+}
+
+fn connected(connects: &Connects) -> bool {
+    !connects.lock().unwrap().is_empty()
 }
 
 /// Every tool, given valid arguments, replies `expected` without an error
@@ -50,9 +60,9 @@ fn test_config_missing_gates_every_tool() {
     let dir = TestDir::new("gate-no-config");
     secret::write(&dir.paths(), "token").unwrap();
     let fake = FakeJira::new();
-    let (context, connected) = load(&dir, &fake);
-    assert!(!connected);
+    let (context, connects) = from_dir(&dir, &fake);
     assert_gated(&context, &fake, NOT_SET_UP);
+    assert!(!connected(&connects));
 }
 
 #[test]
@@ -60,17 +70,18 @@ fn test_token_missing_gates_every_tool() {
     let dir = TestDir::new("gate-no-token");
     config().save(&dir.paths()).unwrap();
     let fake = FakeJira::new();
-    let (context, connected) = load(&dir, &fake);
-    assert!(!connected);
+    let (context, connects) = from_dir(&dir, &fake);
     assert_gated(&context, &fake, NOT_SET_UP);
+    assert!(!connected(&connects));
 }
 
 #[test]
 fn test_nothing_at_all_gates_every_tool() {
     let dir = TestDir::new("gate-empty");
     let fake = FakeJira::new();
-    let (context, _) = load(&dir, &fake);
+    let (context, connects) = from_dir(&dir, &fake);
     assert_gated(&context, &fake, NOT_SET_UP);
+    assert!(!connected(&connects));
 }
 
 #[cfg(unix)]
@@ -84,9 +95,8 @@ fn test_loose_token_gates_every_tool_with_the_chmod_fix() {
     std::fs::set_permissions(paths.token_file(), std::fs::Permissions::from_mode(0o644)).unwrap();
 
     let fake = FakeJira::new();
-    let (context, connected) = load(&dir, &fake);
-    assert!(!connected);
-    let expected = context.session().err().expect("gated").to_string();
+    let (context, connects) = from_dir(&dir, &fake);
+    let expected = context.session().err().expect("gated");
     assert!(
         expected.starts_with("sovran_jira can't use its saved Jira API token."),
         "{expected}"
@@ -96,6 +106,7 @@ fn test_loose_token_gates_every_tool_with_the_chmod_fix() {
         "{expected}"
     );
     assert_gated(&context, &fake, &expected);
+    assert!(!connected(&connects));
 }
 
 #[test]
@@ -106,9 +117,8 @@ fn test_invalid_config_gates_with_the_config_error() {
     std::fs::write(paths.config_file(), "site = 3\n").unwrap();
 
     let fake = FakeJira::new();
-    let (context, connected) = load(&dir, &fake);
-    assert!(!connected);
-    let expected = context.session().err().expect("gated").to_string();
+    let (context, connects) = from_dir(&dir, &fake);
+    let expected = context.session().err().expect("gated");
     assert!(
         expected.starts_with("sovran_jira can't use its saved setup."),
         "{expected}"
@@ -118,15 +128,16 @@ fn test_invalid_config_gates_with_the_config_error() {
         "{expected}"
     );
     assert_gated(&context, &fake, &expected);
+    assert!(!connected(&connects));
 }
 
 #[test]
 fn test_no_home_gates_with_the_config_error() {
     let fake = FakeJira::new();
-    let context = AppContext::load(Err(crate::config::ConfigError::NoHome), |_, _| {
+    let context = AppContext::from_paths(Err(crate::config::ConfigError::NoHome), |_, _| {
         panic!("must not connect")
     });
-    let expected = context.session().err().expect("gated").to_string();
+    let expected = context.session().err().expect("gated");
     assert!(expected.contains("$HOME is not set"), "{expected}");
     assert_gated(&context, &fake, &expected);
 }
@@ -139,12 +150,11 @@ fn test_config_and_token_present_connects_with_them() {
     secret::write(&paths, "s3cret").unwrap();
 
     let fake = FakeJira::new();
-    let seen = std::cell::RefCell::new(None::<(Config, String)>);
-    let context = AppContext::load(Ok(paths), |config, token| {
-        *seen.borrow_mut() = Some((config.clone(), token.to_string()));
-        fake.client()
-    });
+    let (context, connects) = from_dir(&dir, &fake);
     let session = context.session().expect("ready");
     assert_eq!(session.config, config());
-    assert_eq!(seen.into_inner(), Some((config(), "s3cret".to_string())));
+    assert_eq!(
+        *connects.lock().unwrap(),
+        [(config(), "s3cret".to_string())]
+    );
 }
