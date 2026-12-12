@@ -56,8 +56,13 @@ fn test_health_fails_when_nothing_is_set_up() {
 
 #[test]
 fn test_serve_answers_initialize_and_exits_when_stdin_closes() {
+    // An empty HOME: `serve` loads the config at startup, and a real one in
+    // the tester's home would send it to a real Jira site.
+    let home = std::env::temp_dir().join(format!("sovran_jira-cli-it-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("create temp home");
     let mut child = Command::new(BIN)
         .arg("serve")
+        .env("HOME", &home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -98,5 +103,6 @@ fn test_serve_answers_initialize_and_exits_when_stdin_closes() {
         env!("CARGO_PKG_VERSION"),
         "{response}"
     );
+    let _ = std::fs::remove_dir_all(&home);
     assert!(status.success(), "serve exited with {status}");
 }

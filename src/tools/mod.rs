@@ -1,2 +1,120 @@
 //! The `jira_*` tools: search, view, create, edit, comment, link and
 //! transition, plus the "not set up" gate and the shared compact summaries.
+//!
+//! Every tool runs through [`run`]: the gate first (no request when nothing is
+//! set up), then its arguments, then its work. A tool's work returns the text
+//! to show or a [`Failure`], and [`Failure::into_result`] is the one place
+//! errors become results: a 401 is the non-error "rerun install" reply, and
+//! everything else is an `isError` result prefixed with what was attempted.
+
+mod args;
+mod comment;
+mod create;
+mod edit;
+pub mod gate;
+mod search;
+pub mod summary;
+mod view;
+
+#[cfg(test)]
+mod tests;
+
+pub use comment::CommentTool;
+pub use create::CreateTool;
+pub use edit::EditTool;
+pub use search::SearchTool;
+pub use view::ViewTool;
+
+use crate::jira::resolve::ResolveError;
+use crate::jira::{Error, ErrorKind, TOKEN_REJECTED};
+use crate::server::{AppContext, Session};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use sml_mcps::{CallToolResult, Server};
+
+/// Every tool this server advertises, in the order [`register_all`] adds them.
+pub const TOOL_NAMES: [&str; 5] = [
+    "jira_search",
+    "jira_view",
+    "jira_create",
+    "jira_edit",
+    "jira_comment",
+];
+
+/// Register all five tools on `server`.
+pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
+    server.add_tool(SearchTool)?;
+    server.add_tool(ViewTool)?;
+    server.add_tool(CreateTool)?;
+    server.add_tool(EditTool)?;
+    server.add_tool(CommentTool)?;
+    Ok(())
+}
+
+/// Why a tool didn't do what was asked.
+#[derive(Debug)]
+pub(crate) enum Failure {
+    /// A Jira call failed; its message already says what was being attempted.
+    Jira(Error),
+    /// Anything else: bad arguments, a name that didn't resolve, a read-back
+    /// that didn't confirm.
+    Message(String),
+}
+
+impl From<Error> for Failure {
+    fn from(err: Error) -> Self {
+        Self::Jira(err)
+    }
+}
+
+impl From<ResolveError> for Failure {
+    fn from(err: ResolveError) -> Self {
+        match err {
+            ResolveError::Jira(err) => Self::Jira(err),
+            ResolveError::Unresolved(message) => Self::Message(message),
+        }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Message(message)
+    }
+}
+
+impl Failure {
+    /// A 401 is [`TOKEN_REJECTED`], not marked as an error, like the gate.
+    /// Everything else is an error result.
+    pub(crate) fn into_result(self) -> CallToolResult {
+        match self {
+            Self::Jira(Error {
+                kind: ErrorKind::Unauthorized,
+                ..
+            }) => CallToolResult::text(TOKEN_REJECTED),
+            Self::Jira(err) => CallToolResult::error(err.to_string()),
+            Self::Message(message) => CallToolResult::error(message),
+        }
+    }
+}
+
+/// What a tool's work produces: the text to show, or why not.
+pub(crate) type Outcome = Result<String, Failure>;
+
+/// Gate, parse `args` as `A`, then `work`. The gate comes first, so a tool
+/// that isn't set up sends nothing whatever it was given.
+pub(crate) fn run<A: DeserializeOwned>(
+    tool: &str,
+    args: Value,
+    context: &AppContext,
+    work: impl FnOnce(&Session, A) -> Outcome,
+) -> CallToolResult {
+    let session = match context.session() {
+        Ok(session) => session,
+        Err(message) => return CallToolResult::text(message),
+    };
+    let outcome = args::parse::<A>(tool, args).and_then(|args| work(session, args));
+    match outcome {
+        Ok(text) => CallToolResult::text(text),
+        Err(failure) => failure.into_result(),
+    }
+}
