@@ -38,7 +38,7 @@ fn test_story_with_a_parent_is_sent_with_the_parent_and_confirmed() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, json!({"id": "2", "key": "ENG-14"}));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-14")
-        .reply(200, parent_readback(Some("ENG-1")));
+        .reply(200, parent_readback("ENG-14", Some("ENG-1")));
     let reply = ok(call(
         "jira_create",
         json!({"summary": "Login page", "type": "story", "parent": "ENG-1"}),
@@ -71,7 +71,7 @@ fn test_task_with_a_parent_is_sent_with_the_parent_and_confirmed() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, json!({"id": "2", "key": "ENG-15"}));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-15")
-        .reply(200, parent_readback(Some("ENG-1")));
+        .reply(200, parent_readback("ENG-15", Some("ENG-1")));
     let reply = ok(call(
         "jira_create",
         json!({"summary": "Wire it", "type": " Task ", "parent": "ENG-1"}),
@@ -96,7 +96,7 @@ fn test_named_type_with_a_parent_works_in_a_project_without_subtask_types() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, json!({"id": "2", "key": "OPS-3"}));
     fake.on(Method::Get, "/rest/api/3/issue/OPS-3")
-        .reply(200, parent_readback(Some("OPS-1")));
+        .reply(200, parent_readback("OPS-3", Some("OPS-1")));
     let reply = ok(call(
         "jira_create",
         json!({"summary": "x", "type": "Story", "project": "OPS", "parent": "OPS-1"}),
@@ -151,7 +151,7 @@ fn test_story_read_back_with_another_parent_is_a_failure() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, json!({"id": "2", "key": "ENG-14"}));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-14")
-        .reply(200, parent_readback(Some("ENG-9")));
+        .reply(200, parent_readback("ENG-14", Some("ENG-9")));
     let message = err(call(
         "jira_create",
         json!({"summary": "x", "type": "Story", "parent": "ENG-1"}),
@@ -173,7 +173,7 @@ fn test_story_read_back_without_a_parent_is_a_failure() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, json!({"id": "2", "key": "ENG-14"}));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-14")
-        .reply(200, parent_readback(None));
+        .reply(200, parent_readback("ENG-14", None));
     let message = err(call(
         "jira_create",
         json!({"summary": "x", "type": "Story", "parent": "ENG-1"}),
