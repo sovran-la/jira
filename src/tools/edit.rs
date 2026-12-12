@@ -90,14 +90,26 @@ fn edit(session: &Session, args: Args) -> Outcome {
                 .into(),
         );
     }
-    if let Some(assignee) = assignee {
-        let account_id = resolve::assignee(&session.client, assignee)?;
-        fields.insert("assignee".into(), json!({"accountId": account_id}));
+    let assignee = match assignee {
+        Some(assignee) => Some(resolve::assignee(&session.client, assignee)?),
+        None => None,
+    };
+    if let Some(assignee) = &assignee {
+        fields.insert("assignee".into(), json!({"accountId": assignee.account_id}));
     }
     if let Some(labels) = args.labels {
         fields.insert("labels".into(), json!(args::labels(labels)));
     }
-    let changed: Vec<&str> = fields.keys().map(String::as_str).collect();
+    // The assignee named, so the agent sees who it resolved to.
+    let changed: Vec<String> = fields
+        .keys()
+        .map(|field| match &assignee {
+            Some(assignee) if field == "assignee" => {
+                format!("assignee ({})", assignee.describe())
+            }
+            _ => field.clone(),
+        })
+        .collect();
     let changed = changed.join(", ");
     session.client.send_ignoring_body(
         &format!("updating {key}"),

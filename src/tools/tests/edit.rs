@@ -86,7 +86,7 @@ fn test_all_fields_together_with_an_email_assignee() {
         ]
     );
     assert!(
-        reply.starts_with("Updated ENG-1: assignee, description, labels, summary."),
+        reply.starts_with("Updated ENG-1: assignee (Ada), description, labels, summary."),
         "{reply}"
     );
 }

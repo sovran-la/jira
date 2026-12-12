@@ -112,8 +112,9 @@ pub(crate) fn schema(properties: Value, required: &[&str]) -> Value {
 pub(crate) fn assignee_property() -> Value {
     json!({
         "type": "string",
-        "description": "Who to assign: `me`, an email, a display name, or an Atlassian \
-                        account ID. A name matching several people is an error listing them."
+        "description": "Who to assign: `me`, an email, a full display name, or an \
+                        Atlassian account ID. A name that matches no one exactly, or several \
+                        people, is an error listing the candidates."
     })
 }
 

@@ -2,6 +2,7 @@
 //! and its failure paths. Shared helpers live here.
 
 mod args;
+mod assignee;
 mod comment;
 mod create;
 mod create_errors;

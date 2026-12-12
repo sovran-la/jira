@@ -11,7 +11,7 @@ mod issue_type;
 #[cfg(test)]
 mod tests;
 
-pub use assignee::{USER_SEARCH_LIMIT, assignee, is_account_id};
+pub use assignee::{Assignee, USER_SEARCH_LIMIT, assignee, is_account_id};
 pub use issue_type::{DEFAULT_ISSUE_TYPE, issue_type};
 
 use super::error::Error;

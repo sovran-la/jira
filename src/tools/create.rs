@@ -122,9 +122,12 @@ fn create(session: &Session, args: Args) -> Outcome {
     if let Some(parent) = parent {
         fields.insert("parent".into(), args::issue_ref(parent));
     }
-    if let Some(assignee) = args::optional(args.assignee.as_deref()) {
-        let account_id = resolve::assignee(client, assignee)?;
-        fields.insert("assignee".into(), json!({"accountId": account_id}));
+    let assignee = match args::optional(args.assignee.as_deref()) {
+        Some(assignee) => Some(resolve::assignee(client, assignee)?),
+        None => None,
+    };
+    if let Some(assignee) = &assignee {
+        fields.insert("assignee".into(), json!({"accountId": assignee.account_id}));
     }
     if let Some(labels) = args.labels {
         fields.insert("labels".into(), json!(args::labels(labels)));
@@ -144,6 +147,9 @@ fn create(session: &Session, args: Args) -> Outcome {
     if let Some(parent) = parent {
         let parent_key = confirm_parent(session, &key, parent)?;
         text.push_str(&format!(" under {parent_key}"));
+    }
+    if let Some(assignee) = &assignee {
+        text.push_str(&format!(", assigned to {}", assignee.describe()));
     }
     if args.raw.unwrap_or(false) {
         return Ok(summary::raw(&response));

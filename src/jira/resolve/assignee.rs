@@ -30,20 +30,55 @@ pub fn is_account_id(input: &str) -> bool {
         && groups.iter().all(|g| hex(g))
 }
 
-/// The account ID for `input`: `me` (any case) through `/myself`, an account
-/// ID as is (see [`is_account_id`]), anything else (an email or a display
-/// name) through `GET /rest/api/3/user/search?query=`.
+/// Who an assignee argument resolved to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Assignee {
+    pub account_id: String,
+    /// `None` when an account ID was passed through without a lookup.
+    pub display_name: Option<String>,
+}
+
+impl Assignee {
+    /// The display name, or `account ID <id>` when none was looked up; for
+    /// the tools' replies, so the agent sees who was assigned.
+    pub fn describe(&self) -> String {
+        match &self.display_name {
+            Some(name) => name.clone(),
+            None => format!("account ID {}", self.account_id),
+        }
+    }
+}
+
+impl From<User> for Assignee {
+    fn from(user: User) -> Self {
+        Self {
+            account_id: user.account_id,
+            display_name: Some(user.display_name),
+        }
+    }
+}
+
+/// Who `input` names: `me` (any case) through `/myself`, an account ID as
+/// is (see [`is_account_id`]), anything else (an email or a display name)
+/// through `GET /rest/api/3/user/search?query=`.
 ///
-/// One search result is taken. Of several, the one whose display name or
-/// email equals `input` (ignoring case) is taken if exactly one does; else
-/// it's an error listing the candidates. None is an error too.
-pub fn assignee(client: &Client, input: &str) -> Result<String, ResolveError> {
+/// `user/search` matches prefixes, so a result is taken only when its
+/// display name or email equals `input` (ignoring case), and only one does,
+/// whether the search returned one user or several. A lone result is also
+/// taken for a full email when Jira hides that user's email: Jira matched it
+/// on the hidden address, and there is nothing to compare. Anything else is
+/// an error listing the candidates, so the agent can retry with the exact
+/// name, email or account ID.
+pub fn assignee(client: &Client, input: &str) -> Result<Assignee, ResolveError> {
     let input = input.trim();
     if input.eq_ignore_ascii_case("me") {
-        return Ok(client.myself()?.account_id);
+        return Ok(client.myself()?.into());
     }
     if is_account_id(input) {
-        return Ok(input.to_string());
+        return Ok(Assignee {
+            account_id: input.to_string(),
+            display_name: None,
+        });
     }
     let users: Vec<User> = client.json(
         &format!("looking up user {input:?}"),
@@ -51,34 +86,50 @@ pub fn assignee(client: &Client, input: &str) -> Result<String, ResolveError> {
             .query("query", input)
             .query("maxResults", USER_SEARCH_LIMIT.to_string()),
     )?;
-    pick_user(input, users)
+    pick_user(input, users).map(Assignee::from)
 }
 
-fn pick_user(input: &str, mut users: Vec<User>) -> Result<String, ResolveError> {
-    match users.len() {
-        0 => Err(ResolveError::Unresolved(format!(
+fn pick_user(input: &str, mut users: Vec<User>) -> Result<User, ResolveError> {
+    let exact = |user: &User| {
+        user.display_name.eq_ignore_ascii_case(input)
+            || user
+                .email_address
+                .as_deref()
+                .is_some_and(|email| email.eq_ignore_ascii_case(input))
+    };
+    let exact_matches: Vec<usize> = (0..users.len()).filter(|&i| exact(&users[i])).collect();
+    if let [only] = exact_matches.as_slice() {
+        return Ok(users.swap_remove(*only));
+    }
+    let candidates: Vec<String> = users.iter().map(describe_user).collect();
+    let candidates = candidates.join("\n");
+    match users.as_slice() {
+        [] => Err(ResolveError::Unresolved(format!(
             "no Jira user matches {input:?}; try their email or full display name"
         ))),
-        1 => Ok(users.remove(0).account_id),
-        _ => {
-            let exact = |user: &&User| {
-                user.display_name.eq_ignore_ascii_case(input)
-                    || user
-                        .email_address
-                        .as_deref()
-                        .is_some_and(|email| email.eq_ignore_ascii_case(input))
-            };
-            let mut exact_matches = users.iter().filter(exact);
-            if let (Some(only), None) = (exact_matches.next(), exact_matches.next()) {
-                return Ok(only.account_id.clone());
-            }
-            let candidates: Vec<String> = users.iter().map(describe_user).collect();
-            Err(ResolveError::Unresolved(format!(
-                "{input:?} matches more than one Jira user; pass one of their emails or \
-                 account IDs instead:\n{}",
-                candidates.join("\n")
-            )))
+        [only] if only.email_address.is_none() && is_full_email(input) => Ok(users.remove(0)),
+        [_] => Err(ResolveError::Unresolved(format!(
+            "no Jira user is exactly {input:?}; the only partial match is below. If that's \
+             who is meant, pass their full display name, email or account ID:\n{candidates}"
+        ))),
+        _ => Err(ResolveError::Unresolved(format!(
+            "{input:?} matches more than one Jira user; pass one of their emails or \
+             account IDs instead:\n{candidates}"
+        ))),
+    }
+}
+
+/// `local@domain.tld`: a whole address, not a prefix of one.
+fn is_full_email(input: &str) -> bool {
+    match input.split_once('@') {
+        Some((local, domain)) => {
+            !local.is_empty()
+                && !domain.contains('@')
+                && domain
+                    .split_once('.')
+                    .is_some_and(|(host, tld)| !host.is_empty() && !tld.is_empty())
         }
+        None => false,
     }
 }
 

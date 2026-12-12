@@ -3,11 +3,19 @@ use crate::jira::fake::FakeJira;
 use crate::jira::{ErrorKind, Method, Request, TransportError};
 use serde_json::json;
 
-fn user(id: &str, name: &str, email: Option<&str>) -> serde_json::Value {
+pub(super) fn user(id: &str, name: &str, email: Option<&str>) -> serde_json::Value {
     json!({"accountId": id, "displayName": name, "emailAddress": email})
 }
 
-fn search_request(query: &str) -> Request {
+/// Resolved to `id`, named `name`.
+pub(super) fn named(id: &str, name: &str) -> Assignee {
+    Assignee {
+        account_id: id.into(),
+        display_name: Some(name.into()),
+    }
+}
+
+pub(super) fn search_request(query: &str) -> Request {
     Request::get("/rest/api/3/user/search")
         .query("query", query)
         .query("maxResults", "10")
@@ -46,7 +54,7 @@ fn test_me_resolves_through_myself_in_any_case() {
         let fake = FakeJira::new();
         fake.on(Method::Get, "/rest/api/3/myself")
             .reply(200, user("abc", "Ada", None));
-        assert_eq!(assignee(&fake.client(), me).unwrap(), "abc");
+        assert_eq!(assignee(&fake.client(), me).unwrap(), named("abc", "Ada"));
         assert_eq!(fake.requests(), [Request::get("/rest/api/3/myself")]);
     }
 }
@@ -55,7 +63,15 @@ fn test_me_resolves_through_myself_in_any_case() {
 fn test_account_id_passes_through_without_a_request() {
     let fake = FakeJira::new();
     let id = "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077";
-    assert_eq!(assignee(&fake.client(), id).unwrap(), id);
+    let resolved = assignee(&fake.client(), id).unwrap();
+    assert_eq!(
+        resolved,
+        Assignee {
+            account_id: id.into(),
+            display_name: None
+        }
+    );
+    assert_eq!(resolved.describe(), format!("account ID {id}"));
     assert!(fake.requests().is_empty());
 }
 
@@ -64,16 +80,11 @@ fn test_email_resolves_through_user_search() {
     let fake = FakeJira::new();
     fake.on(Method::Get, "/rest/api/3/user/search")
         .reply(200, json!([user("abc", "Ada", Some("ada@acme.com"))]));
-    assert_eq!(assignee(&fake.client(), "ada@acme.com").unwrap(), "abc");
+    assert_eq!(
+        assignee(&fake.client(), "ada@acme.com").unwrap(),
+        named("abc", "Ada")
+    );
     assert_eq!(fake.requests(), [search_request("ada@acme.com")]);
-}
-
-#[test]
-fn test_single_display_name_match_is_taken() {
-    let fake = FakeJira::new();
-    fake.on(Method::Get, "/rest/api/3/user/search")
-        .reply(200, json!([user("abc", "Ada Lovelace", None)]));
-    assert_eq!(assignee(&fake.client(), "Ada").unwrap(), "abc");
 }
 
 #[test]
@@ -90,7 +101,8 @@ fn test_several_matches_prefer_one_exact_display_name_or_email() {
         let fake = FakeJira::new();
         fake.on(Method::Get, "/rest/api/3/user/search")
             .reply(200, users.clone());
-        assert_eq!(assignee(&fake.client(), query).unwrap(), want, "{query}");
+        let resolved = assignee(&fake.client(), query).unwrap();
+        assert_eq!(resolved.account_id, want, "{query}");
     }
 }
 

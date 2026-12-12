@@ -90,7 +90,7 @@ fn test_every_field_is_sent() {
     );
     assert_eq!(
         reply,
-        format!("Created OPS-2 (Bug): Broken\n{SITE}/browse/OPS-2")
+        format!("Created OPS-2 (Bug), assigned to Me: Broken\n{SITE}/browse/OPS-2")
     );
 }
 
