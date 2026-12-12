@@ -2,13 +2,18 @@
 //! structural ADF checker, so every converted document is also checked
 //! against the parts of the ADF schema that Jira enforces.
 
+mod fixtures;
+mod from_adf;
+mod from_adf_extras;
+mod malformed;
+mod round_trip;
 mod smart_links;
 mod to_adf;
 mod to_adf_inline;
 
 use serde_json::{Value, json};
 
-use super::markdown_to_adf;
+use super::{adf_to_markdown, markdown_to_adf};
 
 pub(super) const SITE: &str = "https://acme.atlassian.net";
 
@@ -17,6 +22,11 @@ pub(super) fn to_content(markdown: &str) -> Value {
     let doc = markdown_to_adf(markdown, SITE);
     assert_valid(&doc);
     doc["content"].clone()
+}
+
+/// ADF → markdown for a list of block nodes.
+pub(super) fn from_content(content: Value) -> String {
+    adf_to_markdown(&json!({"type": "doc", "version": 1, "content": content}))
 }
 
 /// A paragraph holding `inline`.
@@ -34,6 +44,24 @@ pub(super) fn marked(text: &str, marks: Value) -> Value {
 
 pub(super) fn card(key: &str) -> Value {
     json!({"type": "inlineCard", "attrs": {"url": format!("{SITE}/browse/{key}")}})
+}
+
+/// Asserts markdown → ADF → markdown → ADF gives the first ADF again, and
+/// that the markdown is a fixed point after the first pass.
+pub(super) fn assert_round_trip(markdown: &str) {
+    let first = markdown_to_adf(markdown, SITE);
+    assert_valid(&first);
+    let rendered = adf_to_markdown(&first);
+    let second = markdown_to_adf(&rendered, SITE);
+    assert_eq!(
+        first, second,
+        "ADF changed on round trip\n--- markdown ---\n{markdown}\n--- rendered ---\n{rendered}"
+    );
+    let again = adf_to_markdown(&second);
+    assert_eq!(
+        rendered, again,
+        "markdown is not a fixed point for:\n{markdown}"
+    );
 }
 
 const INLINE_TYPES: [&str; 3] = ["text", "hardBreak", "inlineCard"];

@@ -1,10 +1,10 @@
 //! Issue keys and browse URLs → `inlineCard`, and cards → keys.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
-use super::{SITE, text, to_content};
-use crate::adf::markdown_to_adf;
-use crate::adf::smart_links::{Piece, Site, split};
+use super::{SITE, card, text, to_content};
+use crate::adf::smart_links::{Piece, Site, browse_key, split};
+use crate::adf::{adf_to_markdown, markdown_to_adf};
 
 fn site() -> Site {
     Site::parse(SITE).unwrap()
@@ -204,6 +204,50 @@ fn test_never_inside_code_or_links() {
 }
 
 #[test]
+fn test_cards_render_as_keys_or_urls() {
+    let card_with = |url: &str| json!({"type": "inlineCard", "attrs": {"url": url}});
+    let render = |node: Value| adf_to_markdown(&json!([{"type": "paragraph", "content": [node]}]));
+    assert_eq!(render(card("ENG-1")), "ENG-1");
+    assert_eq!(
+        render(card_with("https://other.atlassian.net/browse/OPS-9")),
+        "OPS-9"
+    );
+    assert_eq!(
+        render(card_with("http://other.example.com/browse/OPS-9")),
+        "OPS-9"
+    );
+    assert_eq!(
+        render(card_with(
+            "https://acme.atlassian.net/browse/ENG-1?focusedCommentId=1"
+        )),
+        "https://acme.atlassian.net/browse/ENG-1?focusedCommentId=1"
+    );
+    assert_eq!(
+        render(card_with("https://acme.atlassian.net/wiki/spaces/X")),
+        "https://acme.atlassian.net/wiki/spaces/X"
+    );
+    assert_eq!(
+        render(json!({"type": "inlineCard", "attrs": {"data": {"url": "https://e.com/doc"}}})),
+        "https://e.com/doc"
+    );
+    assert_eq!(render(json!({"type": "inlineCard"})), "");
+}
+
+#[test]
+fn test_browse_key() {
+    assert_eq!(
+        browse_key("https://acme.atlassian.net/browse/ENG-1"),
+        Some("ENG-1")
+    );
+    assert_eq!(browse_key(" http://x.y/browse/A_1-22 "), Some("A_1-22"));
+    assert_eq!(browse_key("https://x.y/browse/ENG-1?x"), None);
+    assert_eq!(browse_key("https://x.y/browse/ENG-1#x"), None);
+    assert_eq!(browse_key("https:///browse/ENG-1"), None);
+    assert_eq!(browse_key("https://x.y/browse/"), None);
+    assert_eq!(browse_key("ENG-1"), None);
+}
+
+#[test]
 fn test_multibyte_text_near_a_scheme_does_not_panic() {
     // Regression: scheme matching sliced inside a multi-byte character.
     let s = site();
@@ -221,6 +265,7 @@ fn test_multibyte_text_near_a_scheme_does_not_panic() {
             vec![Piece::Text(input)],
             "{input:?}"
         );
+        assert_eq!(browse_key(input), None, "{input:?}");
     }
     assert_eq!(Site::parse("httpé"), Site::parse("https://httpé"));
 }

@@ -119,6 +119,21 @@ pub(crate) fn split<'a>(
     pieces
 }
 
+/// The issue key of a browse URL on any host, when the URL is exactly
+/// `http(s)://<host>/browse/KEY` with nothing after the key. Used when
+/// rendering ADF, which does not know which site it came from.
+pub(crate) fn browse_key(url: &str) -> Option<&str> {
+    let (_, rest) = split_scheme(url.trim())?;
+    let host = host_of(rest);
+    if host.is_empty() {
+        return None;
+    }
+    match browse_path(&rest[host.len()..])? {
+        (key, "") => Some(key),
+        _ => None,
+    }
+}
+
 fn push_text<'a>(pieces: &mut Vec<Piece<'a>>, text: &'a str) {
     if !text.is_empty() {
         pieces.push(Piece::Text(text));

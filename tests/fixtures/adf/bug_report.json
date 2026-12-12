@@ -1,0 +1,116 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "heading",
+      "attrs": { "level": 2, "localId": "a1b2c3d4" },
+      "content": [{ "type": "text", "text": "Steps to reproduce" }]
+    },
+    {
+      "type": "orderedList",
+      "attrs": { "order": 1, "localId": "e5f6" },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": { "localId": "l1" },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": { "localId": "p1" },
+              "content": [
+                { "type": "text", "text": "Run " },
+                { "type": "text", "text": "acme sync --all", "marks": [{ "type": "code" }] },
+                { "type": "text", "text": " against staging" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": { "localId": "l2" },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": { "localId": "p2" },
+              "content": [
+                { "type": "text", "text": "Watch the logs" }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "attrs": { "localId": "b1" },
+              "content": [
+                {
+                  "type": "listItem",
+                  "attrs": { "localId": "l3" },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        { "type": "text", "text": "worker", "marks": [{ "type": "strong" }] },
+                        { "type": "text", "text": " restarts every " },
+                        { "type": "text", "text": "30s", "marks": [{ "type": "em" }] }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        { "type": "text", "text": "Expected: " },
+        { "type": "status", "attrs": { "text": "Done", "color": "green", "localId": "s1", "style": "" } },
+        { "type": "text", "text": " Actual: " },
+        { "type": "status", "attrs": { "text": "Blocked", "color": "red", "localId": "s2", "style": "" } }
+      ]
+    },
+    {
+      "type": "codeBlock",
+      "attrs": { "language": "log" },
+      "content": [
+        {
+          "type": "text",
+          "text": "ERROR worker: connection reset (os error 54)\nINFO  worker: restarting in 30s"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        { "type": "text", "text": "Introduced by " },
+        { "type": "inlineCard", "attrs": { "url": "https://acme.atlassian.net/browse/ENG-412" } },
+        { "type": "text", "text": ", see also " },
+        { "type": "inlineCard", "attrs": { "url": "https://acme.atlassian.net/browse/OPS-77?focusedCommentId=10234" } },
+        { "type": "text", "text": ". cc " },
+        {
+          "type": "mention",
+          "attrs": { "id": "712020:0e6b1c2a-6d1e-4f2b-9c33-1a2b3c4d5e6f", "text": "@Sam Rivera", "accessLevel": "", "localId": "m1" }
+        },
+        { "type": "text", "text": " " }
+      ]
+    },
+    {
+      "type": "mediaSingle",
+      "attrs": { "layout": "center", "width": 760, "widthType": "pixel" },
+      "content": [
+        {
+          "type": "media",
+          "attrs": {
+            "id": "4f1c9a7e-2b3d-4e5f-8a9b-0c1d2e3f4a5b",
+            "type": "file",
+            "collection": "",
+            "alt": "worker-restarts.png",
+            "width": 1520,
+            "height": 640
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -229,6 +229,24 @@ fn test_nesting_beyond_the_cap_is_flattened_not_dropped() {
 }
 
 #[test]
+fn test_items_past_the_cap_keep_their_text() {
+    let mut markdown = String::new();
+    for depth in 0..40 {
+        markdown.push_str(&"  ".repeat(depth));
+        markdown.push_str(&format!("- level{depth}\n"));
+    }
+    let doc = markdown_to_adf(&markdown, super::SITE);
+    super::assert_valid(&doc);
+    let rendered = crate::adf::adf_to_markdown(&doc);
+    for depth in 0..40 {
+        assert!(
+            rendered.contains(&format!("level{depth}")),
+            "lost level{depth}"
+        );
+    }
+}
+
+#[test]
 fn test_footnote_and_task_syntax_stay_text() {
     // Footnotes and task lists are not enabled; they are plain text.
     assert_eq!(to_content("a[^1]"), json!([para(json!([text("a[^1]")]))]));
@@ -257,5 +275,6 @@ fn test_weird_markdown_does_not_panic() {
     for input in &inputs {
         let doc = markdown_to_adf(input, super::SITE);
         super::assert_valid(&doc);
+        let _ = crate::adf::adf_to_markdown(&doc);
     }
 }

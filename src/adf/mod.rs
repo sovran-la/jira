@@ -26,9 +26,15 @@
 //! [`markdown_to_adf`] then [`adf_to_markdown`] normalises markdown once;
 //! after that the pair is a fixed point.
 
+mod escape;
 mod frames;
+mod from_adf;
 mod inline_adf;
+mod inline_items;
+mod inline_md;
+mod lists_md;
 mod smart_links;
+mod table_md;
 mod to_adf;
 
 #[cfg(test)]
@@ -46,4 +52,29 @@ use serde_json::Value;
 pub fn markdown_to_adf(markdown: &str, site: &str) -> Value {
     let site = smart_links::Site::parse(site);
     to_adf::convert(markdown, site.as_ref())
+}
+
+/// Renders an ADF document as markdown. Also accepts a bare node or an array
+/// of nodes. Never panics: malformed nodes, unknown types and missing
+/// attributes render whatever text they have, and anything else is skipped.
+/// The result has no trailing newline; an empty document gives `""`.
+pub fn adf_to_markdown(doc: &Value) -> String {
+    from_adf::render(doc)
+}
+
+/// A node's `type`, or `""`.
+fn node_type(node: &Value) -> &str {
+    node.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+/// A node's `content` array, or nothing when it is missing or not an array.
+fn children(node: &Value) -> &[Value] {
+    node.get("content")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// A string attribute.
+fn attr_str<'a>(node: &'a Value, key: &str) -> Option<&'a str> {
+    node.get("attrs")?.get(key)?.as_str()
 }
