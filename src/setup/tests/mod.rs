@@ -2,6 +2,7 @@
 //! token queue, and canned Jira replies.
 
 mod account_tests;
+mod projects_tests;
 mod prompt_tests;
 mod site_tests;
 
@@ -65,6 +66,31 @@ pub(super) fn myself(fake: &FakeJira, name: &str, email: Option<&str>) {
 pub(super) fn rejected(fake: &FakeJira) {
     fake.on(Method::Get, "/rest/api/3/myself")
         .reply(401, json!({"errorMessages": ["Unauthorized"]}));
+}
+
+/// `project/search?query=<query>` answering with `(key, name)` pairs.
+pub(super) fn search(fake: &FakeJira, query: &str, found: &[(&str, &str)]) {
+    let values: Vec<_> = found
+        .iter()
+        .enumerate()
+        .map(|(n, (key, name))| json!({"id": n.to_string(), "key": key, "name": name}))
+        .collect();
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .query("query", query)
+        .reply(200, json!({"values": values, "isLast": true}));
+}
+
+/// `mypermissions?projectKey=<key>` answering browse/create.
+pub(super) fn perms(fake: &FakeJira, key: &str, browse: bool, create: bool) {
+    fake.on(Method::Get, "/rest/api/3/mypermissions")
+        .query("projectKey", key)
+        .reply(
+            200,
+            json!({"permissions": {
+                "BROWSE_PROJECTS": {"havePermission": browse},
+                "CREATE_ISSUES": {"havePermission": create},
+            }}),
+        );
 }
 
 /// The paths of every request sent, in order.

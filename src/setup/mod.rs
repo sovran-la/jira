@@ -11,8 +11,10 @@
 //! | `prompt.rs` | line, hidden, yes/no and pick-one prompts; [`Stop`] |
 //! | `site.rs` | URL trimming and the `serverInfo` check |
 //! | `account.rs` | email, token, `/myself` and the who-is-this confirm |
+//! | `projects.rs` | lookup by key or name, permissions, default pick |
 
 pub mod account;
+pub mod projects;
 pub mod prompt;
 pub mod site;
 
