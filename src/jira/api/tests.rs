@@ -131,6 +131,71 @@ fn test_search_projects_error_names_the_query() {
 }
 
 #[test]
+fn test_project_by_key_sends_the_key_uppercased_and_reads_the_match() {
+    let fake = FakeJira::new();
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .query("keys", "OPS")
+        .reply(
+            200,
+            json!({
+                "isLast": true, "total": 1, "startAt": 0, "maxResults": 50,
+                "values": [{"id": "10001", "key": "OPS", "name": "Operations"}]
+            }),
+        );
+    let project = fake.client().project_by_key("ops").unwrap().unwrap();
+    assert_eq!(
+        (
+            project.id.as_str(),
+            project.key.as_str(),
+            project.name.as_str()
+        ),
+        ("10001", "OPS", "Operations")
+    );
+    assert_eq!(
+        fake.requests(),
+        vec![Request::get("/rest/api/3/project/search").query("keys", "OPS")]
+    );
+}
+
+#[test]
+fn test_project_by_key_with_no_such_key_is_none() {
+    let fake = FakeJira::new();
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .reply(200, json!({"isLast": true, "total": 0, "values": []}));
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .reply(200, json!({}));
+    assert_eq!(fake.client().project_by_key("Platform Team").unwrap(), None);
+    assert_eq!(fake.client().project_by_key("NOPE").unwrap(), None);
+    assert_eq!(
+        fake.requests()[0].query,
+        [("keys".to_string(), "PLATFORM TEAM".to_string())]
+    );
+}
+
+#[test]
+fn test_project_by_key_ignores_any_other_project_returned() {
+    let fake = FakeJira::new();
+    fake.on(Method::Get, "/rest/api/3/project/search").reply(
+        200,
+        json!({"values": [{"id": "1", "key": "ENGX", "name": "Engine X"}]}),
+    );
+    assert_eq!(fake.client().project_by_key("ENG").unwrap(), None);
+}
+
+#[test]
+fn test_project_by_key_error_names_the_key() {
+    let fake = FakeJira::new();
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .reply(500, json!({"errorMessages": ["boom"]}));
+    let err = fake.client().project_by_key("eng").unwrap_err();
+    assert_eq!(err.action, "looking up project key \"ENG\"");
+    assert_eq!(
+        err.to_string(),
+        "looking up project key \"ENG\": Jira returned 500: boom"
+    );
+}
+
+#[test]
 fn test_my_permissions_sends_both_keys_and_reads_them() {
     let fake = FakeJira::new();
     fake.on(Method::Get, "/rest/api/3/mypermissions").reply(

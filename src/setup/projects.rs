@@ -72,12 +72,18 @@ pub fn entries(answer: &str) -> Vec<String> {
 
 /// Look `entry` up: an exact key, a single match, or a pick from several.
 /// No match lets the user retype it or skip it (`None`).
+///
+/// The key is asked for on its own first: a `query` search returns one page,
+/// and on a large site the project whose key is `OPS` may not be on it.
 fn resolve(prompt: &mut Prompt<'_>, client: &Client, entry: &str) -> Result<Option<Project>, Stop> {
+    let lookup_failed = |err| Stop::Failed(format!("Couldn't look up projects: {err}."));
     let mut query = entry.to_string();
     loop {
-        let page = client
-            .search_projects(&query)
-            .map_err(|err| Stop::Failed(format!("Couldn't look up projects: {err}.")))?;
+        if let Some(exact) = client.project_by_key(&query).map_err(lookup_failed)? {
+            prompt.say(format!("Found {}", label(&exact)))?;
+            return Ok(Some(exact));
+        }
+        let page = client.search_projects(&query).map_err(lookup_failed)?;
         let values = page.values;
         if let Some(exact) = values.iter().find(|p| p.key.eq_ignore_ascii_case(&query)) {
             prompt.say(format!("Found {}", label(exact)))?;

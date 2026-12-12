@@ -3,6 +3,7 @@
 
 mod account_tests;
 mod hooks_tests;
+mod projects_lookup_tests;
 mod projects_tests;
 mod prompt_tests;
 mod site_tests;
@@ -113,16 +114,31 @@ pub(super) fn rejected(fake: &FakeJira) {
         .reply(401, json!({"errorMessages": ["Unauthorized"]}));
 }
 
-/// `project/search?query=<query>` answering with `(key, name)` pairs.
+/// An entry that is a project key: `project/search?keys=<KEY>` finds it.
+pub(super) fn key(fake: &FakeJira, key: &str, name: &str) {
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .query("keys", key)
+        .reply(200, project_page(&[(key, name)]));
+}
+
+/// An entry that isn't a key: `project/search?keys=<QUERY>` finds nothing,
+/// then `project/search?query=<query>` answers with `(key, name)` pairs.
 pub(super) fn search(fake: &FakeJira, query: &str, found: &[(&str, &str)]) {
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .query("keys", &query.to_uppercase())
+        .reply(200, project_page(&[]));
+    fake.on(Method::Get, "/rest/api/3/project/search")
+        .query("query", query)
+        .reply(200, project_page(found));
+}
+
+fn project_page(found: &[(&str, &str)]) -> serde_json::Value {
     let values: Vec<_> = found
         .iter()
         .enumerate()
         .map(|(n, (key, name))| json!({"id": n.to_string(), "key": key, "name": name}))
         .collect();
-    fake.on(Method::Get, "/rest/api/3/project/search")
-        .query("query", query)
-        .reply(200, json!({"values": values, "isLast": true}));
+    json!({"values": values, "isLast": true})
 }
 
 /// `mypermissions?projectKey=<key>` answering browse/create.

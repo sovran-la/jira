@@ -8,9 +8,9 @@ use crate::jira::TransportError;
 pub(super) fn script_happy(fake: &FakeJira) {
     cloud(fake);
     myself(fake, "Ada Lovelace", Some(EMAIL));
-    search(fake, "ENG", &[("ENG", "Engineering")]);
+    key(fake, "ENG", "Engineering");
     perms(fake, "ENG", true, true);
-    search(fake, "OPS", &[("OPS", "Operations")]);
+    key(fake, "OPS", "Operations");
     perms(fake, "OPS", true, true);
 }
 
@@ -190,7 +190,7 @@ fn test_a_401_then_success_carries_on_to_the_projects() {
     cloud(&fake);
     rejected(&fake);
     myself(&fake, "Ada Lovelace", Some(EMAIL));
-    search(&fake, "ENG", &[("ENG", "Engineering")]);
+    key(&fake, "ENG", "Engineering");
     perms(&fake, "ENG", true, true);
     let lines = format!("acme\n{EMAIL}\n\n\nENG\n\n");
     let walk = walk(&fake, &paths, &lines, &["wrong", TOKEN], &[]);

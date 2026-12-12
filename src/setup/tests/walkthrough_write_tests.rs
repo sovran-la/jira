@@ -160,7 +160,7 @@ fn test_rerun_changing_the_projects_rewrites_just_those() {
     let fake = FakeJira::new();
     cloud(&fake);
     myself(&fake, "Ada Lovelace", Some(EMAIL));
-    search(&fake, "ENG", &[("ENG", "Engineering")]);
+    key(&fake, "ENG", "Engineering");
     perms(&fake, "ENG", true, true);
     let walk = walk(&fake, &paths, "\n\n\nENG\n\n", &[""], &[]);
     walk.result.unwrap();

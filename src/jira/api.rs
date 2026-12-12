@@ -4,7 +4,9 @@
 use super::client::Client;
 use super::error::Error;
 use super::transport::Request;
-use super::types::{BROWSE_PROJECTS, CREATE_ISSUES, MyPermissions, ProjectPage, ServerInfo, User};
+use super::types::{
+    BROWSE_PROJECTS, CREATE_ISSUES, MyPermissions, Project, ProjectPage, ServerInfo, User,
+};
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +35,19 @@ impl Client {
             &format!("looking up project {query:?}"),
             &Request::get("/rest/api/3/project/search").query("query", query),
         )
+    }
+
+    /// `GET /rest/api/3/project/search?keys=<KEY>`: the project whose key is
+    /// exactly `key` (any case), filtered by Jira, so it is found however many
+    /// projects a `query` search would match. `None` when there is no such
+    /// project or it isn't visible to this account.
+    pub fn project_by_key(&self, key: &str) -> Result<Option<Project>, Error> {
+        let key = key.to_uppercase();
+        let page: ProjectPage = self.json(
+            &format!("looking up project key {key:?}"),
+            &Request::get("/rest/api/3/project/search").query("keys", key.as_str()),
+        )?;
+        Ok(page.values.into_iter().find(|p| p.key == key))
     }
 
     /// `GET /rest/api/3/mypermissions?projectKey=<key>&permissions=BROWSE_PROJECTS,CREATE_ISSUES`.
