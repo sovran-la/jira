@@ -20,7 +20,7 @@ fn test_comment_sends_the_markdown_as_adf() {
         fake.requests(),
         [Request::post(
             PATH,
-            json!({"body": markdown_to_adf("Blocked on ENG-2, see `x`", SITE)})
+            json!({"body": markdown_to_adf("Blocked on ENG-2, see `x`", SITE, &super::config().projects)})
         )]
     );
     assert_eq!(

@@ -66,7 +66,7 @@ fn comment(session: &Session, args: Args) -> Outcome {
         &action,
         &Request::post(
             format!("/rest/api/3/issue/{key}/comment"),
-            json!({"body": markdown_to_adf(body, &session.config.site)}),
+            json!({"body": markdown_to_adf(body, &session.config.site, &session.config.projects)}),
         ),
     )?;
     if args.raw.unwrap_or(false) {

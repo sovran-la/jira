@@ -9,6 +9,7 @@ mod generated;
 mod malformed;
 mod nesting;
 mod round_trip;
+mod smart_link_projects;
 mod smart_links;
 mod to_adf;
 mod to_adf_inline;
@@ -23,9 +24,14 @@ use super::{adf_to_markdown, markdown_to_adf};
 
 pub(super) const SITE: &str = "https://acme.atlassian.net";
 
+/// The configured project keys the tests convert with.
+pub(super) fn projects() -> Vec<String> {
+    ["ENG", "OPS", "X1", "Y_Z"].map(String::from).to_vec()
+}
+
 /// Markdown → ADF content (the doc's `content` array), checked for validity.
 pub(super) fn to_content(markdown: &str) -> Value {
-    let doc = markdown_to_adf(markdown, SITE);
+    let doc = markdown_to_adf(markdown, SITE, &projects());
     assert_valid(&doc);
     doc["content"].clone()
 }
@@ -55,10 +61,10 @@ pub(super) fn card(key: &str) -> Value {
 /// Asserts markdown → ADF → markdown → ADF gives the first ADF again, and
 /// that the markdown is a fixed point after the first pass.
 pub(super) fn assert_round_trip(markdown: &str) {
-    let first = markdown_to_adf(markdown, SITE);
+    let first = markdown_to_adf(markdown, SITE, &projects());
     assert_valid(&first);
     let rendered = adf_to_markdown(&first);
-    let second = markdown_to_adf(&rendered, SITE);
+    let second = markdown_to_adf(&rendered, SITE, &projects());
     assert_eq!(
         first, second,
         "ADF changed on round trip\n--- markdown ---\n{markdown}\n--- rendered ---\n{rendered}"

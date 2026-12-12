@@ -78,7 +78,7 @@ fn edit(session: &Session, args: Args) -> Outcome {
     if let Some(description) = args.description.as_deref() {
         fields.insert(
             "description".into(),
-            markdown_to_adf(description, &session.config.site),
+            markdown_to_adf(description, &session.config.site, &session.config.projects),
         );
     }
     let assignee = args::optional(args.assignee.as_deref());

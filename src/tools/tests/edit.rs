@@ -35,11 +35,11 @@ fn test_each_field_alone_sends_only_itself() {
     for (args, fields) in [
         (
             json!({"description": "Uses ENG-2"}),
-            json!({"description": markdown_to_adf("Uses ENG-2", SITE)}),
+            json!({"description": markdown_to_adf("Uses ENG-2", SITE, &super::config().projects)}),
         ),
         (
             json!({"description": ""}),
-            json!({"description": markdown_to_adf("", SITE)}),
+            json!({"description": markdown_to_adf("", SITE, &super::config().projects)}),
         ),
         (
             json!({"labels": ["a", " b "]}),
@@ -79,7 +79,7 @@ fn test_all_fields_together_with_an_email_assignee() {
                 .query("maxResults", "10"),
             put(json!({
                 "summary": "S",
-                "description": markdown_to_adf("D", SITE),
+                "description": markdown_to_adf("D", SITE, &super::config().projects),
                 "assignee": {"accountId": "ada-id"},
                 "labels": ["x"],
             })),

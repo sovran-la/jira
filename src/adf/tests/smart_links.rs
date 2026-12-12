@@ -2,12 +2,12 @@
 
 use serde_json::{Value, json};
 
-use super::{SITE, card, text, to_content};
+use super::{SITE, card, projects, text, to_content};
 use crate::adf::smart_links::{Piece, Site, browse_key, split};
 use crate::adf::{adf_to_markdown, markdown_to_adf};
 
 fn site() -> Site {
-    Site::parse(SITE).unwrap()
+    Site::parse(SITE).unwrap().with_projects(&projects())
 }
 
 fn url(key: &str) -> String {
@@ -162,7 +162,10 @@ fn test_split_keeps_the_text_around_cards() {
 
 #[test]
 fn test_site_parsing() {
-    let base = |s: &str| Site::parse(s).map(|site| split("ENG-1", Some(&site), None, None));
+    let base = |s: &str| {
+        Site::parse(s)
+            .map(|site| split("ENG-1", Some(&site.with_projects(&projects())), None, None))
+    };
     let card = Some(vec![Piece::Card(url("ENG-1"))]);
     assert_eq!(base("https://acme.atlassian.net"), card);
     assert_eq!(base("https://acme.atlassian.net/"), card);
@@ -181,7 +184,11 @@ fn test_site_parsing() {
 
 #[test]
 fn test_no_site_means_no_smart_links() {
-    let doc = markdown_to_adf("ENG-1 https://acme.atlassian.net/browse/ENG-2", "");
+    let doc = markdown_to_adf(
+        "ENG-1 https://acme.atlassian.net/browse/ENG-2",
+        "",
+        &projects(),
+    );
     assert_eq!(
         doc["content"],
         json!([{"type": "paragraph", "content": [text("ENG-1 https://acme.atlassian.net/browse/ENG-2")]}])

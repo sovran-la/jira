@@ -54,7 +54,7 @@ fn row(cells: Value) -> Value {
 #[test]
 fn test_empty_markdown_is_a_valid_empty_doc() {
     for markdown in ["", "\n\n", "   ", "<!-- -->\n"] {
-        let doc = markdown_to_adf(markdown, super::SITE);
+        let doc = markdown_to_adf(markdown, super::SITE, &super::projects());
         let content = &doc["content"];
         let expected = if markdown.contains("<!--") {
             json!([para(json!([text("<!-- -->")]))])
@@ -240,7 +240,7 @@ fn test_items_past_the_cap_keep_their_text() {
         markdown.push_str(&"  ".repeat(depth));
         markdown.push_str(&format!("- level{depth}\n"));
     }
-    let doc = markdown_to_adf(&markdown, super::SITE);
+    let doc = markdown_to_adf(&markdown, super::SITE, &super::projects());
     super::assert_valid(&doc);
     let rendered = crate::adf::adf_to_markdown(&doc);
     for depth in 0..40 {
@@ -278,7 +278,7 @@ fn test_weird_markdown_does_not_panic() {
         "![a](".repeat(300),
     ];
     for input in &inputs {
-        let doc = markdown_to_adf(input, super::SITE);
+        let doc = markdown_to_adf(input, super::SITE, &super::projects());
         super::assert_valid(&doc);
         let _ = crate::adf::adf_to_markdown(&doc);
     }

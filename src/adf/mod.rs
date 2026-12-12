@@ -1,6 +1,7 @@
 //! Markdown ↔ Atlassian Document Format. Markdown → ADF for everything written
 //! (via `pulldown-cmark`), ADF → markdown so `jira_view` reads cleanly, and
-//! bare issue keys and browse URLs turned into smart links.
+//! bare issue keys of the configured projects and browse URLs turned into
+//! smart links.
 //!
 //! Supported both ways: paragraphs, headings 1-6, hard breaks; bold, italic,
 //! strikethrough, inline code, links; bullet and ordered lists, nested;
@@ -49,13 +50,23 @@ use serde_json::Value;
 
 /// Converts markdown to an ADF document, `{"type": "doc", "version": 1,
 /// "content": [...]}`. `site` is the configured Jira base URL, e.g.
-/// `https://acme.atlassian.net`; bare issue keys link to `<site>/browse/KEY`.
-/// With an empty or unusable `site`, no smart links are made.
+/// `https://acme.atlassian.net`. Bare issue keys whose project is one of
+/// `project_keys` (compared ignoring ASCII case) link to
+/// `<site>/browse/KEY`; other key-shaped text such as `UTF-8` stays text.
+/// Browse URLs on the site become smart links whatever their project. With
+/// an empty or unusable `site`, no smart links are made.
+///
+/// ```
+/// let projects = vec!["ENG".to_string()];
+/// let doc = sovran_jira::adf::markdown_to_adf("ENG-1 is UTF-8", "https://acme.atlassian.net", &projects);
+/// assert_eq!(doc["content"][0]["content"][0]["type"], "inlineCard");
+/// assert_eq!(doc["content"][0]["content"][1]["text"], " is UTF-8");
+/// ```
 ///
 /// Never panics; any input yields a valid document (empty markdown gives an
 /// empty `content`).
-pub fn markdown_to_adf(markdown: &str, site: &str) -> Value {
-    let site = smart_links::Site::parse(site);
+pub fn markdown_to_adf(markdown: &str, site: &str, project_keys: &[String]) -> Value {
+    let site = smart_links::Site::parse(site).map(|site| site.with_projects(project_keys));
     to_adf::convert(markdown, site.as_ref())
 }
 

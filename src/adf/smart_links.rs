@@ -1,5 +1,5 @@
-//! Smart links: bare issue keys and `https://<site>/browse/KEY` URLs in text
-//! become ADF `inlineCard`s, and an `inlineCard` pointing at a browse URL
+//! Smart links: bare issue keys of the configured projects and
+//! `https://<site>/browse/KEY` URLs in text become ADF `inlineCard`s, and an `inlineCard` pointing at a browse URL
 //! renders back as its bare key.
 //!
 //! Hand-written rather than a regex: the grammar is two tokens, and the word
@@ -12,6 +12,8 @@ pub(crate) struct Site {
     base: String,
     /// Lowercased host (with port, if one was given), for comparisons.
     host: String,
+    /// Uppercased project keys whose bare issue keys become cards.
+    projects: Vec<String>,
 }
 
 impl Site {
@@ -30,7 +32,26 @@ impl Site {
         Some(Site {
             base: format!("{scheme}://{host}"),
             host,
+            projects: Vec::new(),
         })
+    }
+
+    /// Links bare keys of these projects. Keys are compared ignoring ASCII
+    /// case, since Jira's are always uppercase but a hand-edited config may
+    /// not be; the text itself must still spell the key in uppercase.
+    pub(crate) fn with_projects(mut self, projects: &[String]) -> Site {
+        self.projects = projects
+            .iter()
+            .map(|p| p.trim().to_ascii_uppercase())
+            .filter(|p| !p.is_empty())
+            .collect();
+        self
+    }
+
+    /// Whether `key` (`PROJ-123`) belongs to a configured project.
+    fn is_project_key(&self, key: &str) -> bool {
+        let project = key.rsplit_once('-').map_or(key, |(project, _)| project);
+        self.projects.iter().any(|p| p == project)
     }
 
     /// The browse URL for `key` on this site.
@@ -70,7 +91,9 @@ pub(crate) enum Piece<'a> {
 ///   minus trailing sentence punctuation. A browse URL on `site` becomes a
 ///   card; any other URL is left as text and nothing inside it is scanned.
 /// - An issue key is `[A-Z][A-Z0-9_]*-[0-9]+`, not preceded by a letter,
-///   digit, `_`, `-` or `/`, and not followed by a letter, digit or `_`.
+///   digit, `_`, `-` or `/`, and not followed by a letter, digit or `_`. It
+///   becomes a card only when its project is one of the site's configured
+///   projects, so `UTF-8`, `SHA-256` and `ISO-8601` stay text.
 pub(crate) fn split<'a>(
     text: &'a str,
     site: Option<&Site>,
@@ -99,7 +122,9 @@ pub(crate) fn split<'a>(
             prev = text[..i].chars().next_back();
             continue;
         }
-        let key = key_len(rest).filter(|_| prev.is_none_or(may_precede_key));
+        let key = key_len(rest)
+            .filter(|_| prev.is_none_or(may_precede_key))
+            .filter(|len| site.is_project_key(&rest[..*len]));
         if let Some(len) = key {
             let next = rest[len..].chars().next().or(after);
             if next.is_none_or(|c| !is_word(c)) {

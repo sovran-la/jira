@@ -190,7 +190,7 @@ fn test_generated_markdown_always_gives_valid_adf() {
     let mut rng = Rng::new(SEED);
     for case in 0..CASES {
         let markdown = document(&mut rng);
-        let doc = markdown_to_adf(&markdown, SITE);
+        let doc = markdown_to_adf(&markdown, SITE, &super::projects());
         if let Err(problem) = check_doc(&doc) {
             panic!("case {case} (seed {SEED:#x}): {problem}\n--- markdown ---\n{markdown}");
         }

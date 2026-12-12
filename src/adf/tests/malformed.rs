@@ -227,7 +227,7 @@ fn test_markdown_then_adf_survives_any_bytes() {
         for b in pieces {
             for c in ["", "x", "**", "`"] {
                 let markdown = format!("{a}{c}{b}{c}{a}");
-                let doc = crate::adf::markdown_to_adf(&markdown, super::SITE);
+                let doc = crate::adf::markdown_to_adf(&markdown, super::SITE, &super::projects());
                 super::assert_valid(&doc);
                 let _ = adf_to_markdown(&doc);
             }

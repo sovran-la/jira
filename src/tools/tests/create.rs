@@ -82,7 +82,7 @@ fn test_every_field_is_sent() {
                 "project": {"key": "OPS"},
                 "summary": "Broken",
                 "issuetype": {"id": "10002"},
-                "description": markdown_to_adf("See ENG-1 and **this**", SITE),
+                "description": markdown_to_adf("See ENG-1 and **this**", SITE, &super::config().projects),
                 "assignee": {"accountId": "me-id"},
                 "labels": ["web", "auth"],
             })),

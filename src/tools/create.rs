@@ -116,7 +116,7 @@ fn create(session: &Session, args: Args) -> Outcome {
     if let Some(description) = args.description.as_deref() {
         fields.insert(
             "description".into(),
-            markdown_to_adf(description, &config.site),
+            markdown_to_adf(description, &config.site, &config.projects),
         );
     }
     if let Some(parent) = parent {
