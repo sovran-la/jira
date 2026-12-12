@@ -3,8 +3,8 @@
 
 use serde_json::{Value, json};
 
-use super::inline_adf;
 use super::smart_links::Site;
+use super::{inline_adf, nesting};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Kind {
@@ -64,14 +64,20 @@ impl Frame {
                 "attrs": {"level": level},
                 "content": tidy(content),
             }),
-            Kind::BlockQuote => json!({"type": "blockquote", "content": non_empty(content)}),
+            Kind::BlockQuote => json!({
+                "type": "blockquote",
+                "content": non_empty(nesting::nestable(content)),
+            }),
             Kind::BulletList => json!({"type": "bulletList", "content": content}),
             Kind::OrderedList(order) => json!({
                 "type": "orderedList",
                 "attrs": {"order": order},
                 "content": content,
             }),
-            Kind::Item => json!({"type": "listItem", "content": non_empty(content)}),
+            Kind::Item => json!({
+                "type": "listItem",
+                "content": non_empty(nesting::nestable(content)),
+            }),
             Kind::CodeBlock(language) => code_block(&self.text, language),
             Kind::HtmlBlock => match html_block(&self.text).map(tidy) {
                 Some(content) if !content.is_empty() => paragraph(content),

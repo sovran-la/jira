@@ -62,6 +62,23 @@ pub(super) fn tidy(nodes: Vec<Value>, site: Option<&Site>) -> Vec<Value> {
     merge(trim_lines(nodes))
 }
 
+/// `nodes` with every text node bold, except code (ADF allows only `link`
+/// beside `code`), then tidied again so whitespace leaves the new marks.
+pub(super) fn embolden(nodes: Vec<Value>) -> Vec<Value> {
+    let nodes = nodes
+        .into_iter()
+        .map(|mut node| {
+            if text_of(&node).is_some() && !has_mark(&node, "code") && !has_mark(&node, "strong") {
+                let mut marks = vec![json!({"type": "strong"})];
+                marks.extend(marks_of(&node).iter().cloned());
+                node["marks"] = Value::Array(marks);
+            }
+            node
+        })
+        .collect();
+    tidy(nodes, None)
+}
+
 fn text_node(text: &str, marks: Vec<Value>) -> Value {
     if marks.is_empty() {
         json!({"type": "text", "text": text})

@@ -103,8 +103,9 @@ fn test_blocks() {
         ("> q", json!([quote(json!([para(json!([text("q")]))]))])),
         (">", json!([quote(json!([para(json!([]))]))])),
         (
+            // ADF quotes cannot nest; see `nesting.rs`.
             "> > deep",
-            json!([quote(json!([quote(json!([para(json!([text("deep")]))]))]))]),
+            json!([quote(json!([para(json!([text("deep")]))]))]),
         ),
         (
             "> ```\n> c\n> ```",
@@ -146,10 +147,9 @@ fn test_blocks() {
             ]))]))]),
         ),
         (
+            // A list item cannot hold a quote; its content is kept.
             "- > quoted item",
-            json!([bullets(json!([item(json!([quote(json!([para(
-                json!([text("quoted item")])
-            )]))]))]))]),
+            json!([bullets(json!([item_text("quoted item")]))]),
         ),
         (
             "1. a\n\n   para two",
@@ -208,24 +208,29 @@ fn test_marks_inside_table_cells() {
 }
 
 #[test]
-fn test_table_in_list_and_quote() {
+fn test_table_in_list_and_quote_becomes_row_paragraphs() {
     let content = to_content("- | a |\n  |---|\n  | b |\n\n> | c |\n> |---|");
-    assert_eq!(content[0]["content"][0]["content"][0]["type"], "table");
-    assert_eq!(content[1]["content"][0]["type"], "table");
+    let strong = json!([{"type": "strong"}]);
+    assert_eq!(
+        content,
+        json!([
+            bullets(json!([item(json!([
+                para(json!([super::marked("a", strong.clone())])),
+                para(json!([text("b")])),
+            ]))])),
+            quote(json!([para(json!([super::marked("c", strong)]))])),
+        ])
+    );
 }
 
 #[test]
-fn test_nesting_beyond_the_cap_is_flattened_not_dropped() {
+fn test_deep_quotes_are_flattened_not_dropped() {
     let markdown = format!("{} bottom", ">".repeat(100));
     let content = to_content(&markdown);
-    let mut depth = 0;
-    let mut node = &content[0];
-    while node["type"] == "blockquote" {
-        depth += 1;
-        node = &node["content"][0];
-    }
-    assert_eq!(depth, 24);
-    assert_eq!(node, &para(json!([text("bottom")])));
+    assert_eq!(
+        content,
+        json!([quote(json!([para(json!([text("bottom")]))]))])
+    );
 }
 
 #[test]

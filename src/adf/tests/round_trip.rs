@@ -89,6 +89,7 @@ const CORPUS: &[&str] = &[
     "1. first\n   - nested bullet\n2. second\n   1. nested ordered",
     "- item\n\n  second paragraph\n- next",
     "- item with code:\n\n  ```rust\n  fn main() {}\n  ```",
+    // Rewritten to schema-valid nesting; outputs pinned in `nesting.rs`.
     "- > quote in list",
     "-\n- empty first item",
     "- a\n\n\n- b",
@@ -109,6 +110,7 @@ const CORPUS: &[&str] = &[
     "> quoted",
     "> quote\n>\n> two paragraphs",
     "> - list in quote\n> - two",
+    // Unwrapped to one quote; pinned in `nesting.rs`.
     "> outer\n>\n> > inner",
     "> ```\n> code in quote\n> ```",
     "---",
@@ -121,6 +123,7 @@ const CORPUS: &[&str] = &[
     "| a |\n|---|\n| `code \\| pipe` |",
     "| a |\n|---|\n| line<br>break |",
     "| a | b |\n|:--|--:|\n|  |  |",
+    // Rows become paragraphs; pinned in `nesting.rs`.
     "- | in | list |\n  |---|---|\n  | 1 | 2 |",
     // Windows line endings.
     "a\r\nb\r\n\r\nc  \r\nd",

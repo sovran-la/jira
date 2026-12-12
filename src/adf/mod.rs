@@ -20,6 +20,10 @@
 //!   `inlineCard` cannot carry marks, so `**ENG-1**` loses its bold.
 //! - Images (attachments need uploads) become their alt text linked to the
 //!   image URL. Raw HTML is kept as literal text; `<br>` is a hard break.
+//! - ADF block quotes and list items hold only paragraphs, lists and code
+//!   blocks. A heading there becomes a bold paragraph, a nested quote is
+//!   unwrapped into its parent, a rule is dropped, and a table becomes one
+//!   paragraph per row (cells joined by ` | `, header row bold).
 //! - A card whose URL is exactly `https://<any host>/browse/KEY` renders as
 //!   the bare key; any other card renders as its URL.
 //!
@@ -33,6 +37,7 @@ mod inline_adf;
 mod inline_items;
 mod inline_md;
 mod lists_md;
+mod nesting;
 mod smart_links;
 mod table_md;
 mod to_adf;
