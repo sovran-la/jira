@@ -3,70 +3,18 @@
 //! network. The child is bounded by a deadline and killed and reaped on
 //! every path, so a hang fails the test instead of hanging CI.
 
-use serde_json::{Value, json};
-use std::io::{Read, Write};
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+mod common;
 
-const BIN: &str = env!("CARGO_BIN_EXE_sovran_jira");
-const DEADLINE: Duration = Duration::from_secs(20);
+use common::{Serve, TempHome};
+use serde_json::{Value, json};
 
 const NOT_SET_UP: &str = "sovran_jira hasn't been set up on this computer yet. \
 Ask the user to run sovran_jira install in a terminal and follow the prompts, then try again.";
 
-/// An empty directory removed on drop.
-struct TempHome(PathBuf);
-
-impl TempHome {
-    fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!("sovran_jira-serve-it-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp home");
-        Self(dir)
-    }
-}
-
-impl Drop for TempHome {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// Kills and reaps the child however the test ends, panics included.
-struct Reaper(Child);
-
-impl Drop for Reaper {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 #[test]
 fn test_serve_without_setup_lists_seven_tools_and_gates_calls() {
-    let home = TempHome::new();
-    let mut child = Reaper(
-        Command::new(BIN)
-            .arg("serve")
-            .env("HOME", &home.0)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn serve"),
-    );
-
-    // Read stdout on a thread so the deadline below holds even if the server
-    // never writes or never exits.
-    let mut stdout = child.0.stdout.take().expect("stdout");
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut out = String::new();
-        let _ = stdout.read_to_string(&mut out);
-        let _ = sender.send(out);
-    });
+    let home = TempHome::new("serve-it");
+    let mut serve = Serve::start(&home.0);
 
     let messages = [
         json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -77,28 +25,13 @@ fn test_serve_without_setup_lists_seven_tools_and_gates_calls() {
         json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                "params": {"name": "jira_search", "arguments": {"jql": "project = ENG"}}}),
     ];
-    {
-        let mut stdin = child.0.stdin.take().expect("stdin");
-        for message in &messages {
-            writeln!(stdin, "{message}").expect("write request");
-        }
-        // Dropping stdin closes it: the client hanging up.
+    for message in &messages {
+        serve.send(message);
     }
+    serve.hang_up();
 
-    let output = receiver
-        .recv_timeout(DEADLINE)
-        .expect("serve didn't finish its replies and exit within the deadline");
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child.0.try_wait().expect("poll serve") {
-            break status;
-        }
-        assert!(
-            started.elapsed() < DEADLINE,
-            "serve didn't exit after stdin closed"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    let output = serve.rest().join("\n");
+    let status = serve.wait();
     assert!(status.success(), "serve exited with {status}");
 
     let replies: Vec<Value> = output

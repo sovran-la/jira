@@ -3,11 +3,10 @@
 //! `install` and `uninstall` are deliberately not run here: both touch the real
 //! MCP client configs in the home directory of whoever runs the tests.
 
-use serde_json::Value;
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+mod common;
 
-const BIN: &str = env!("CARGO_BIN_EXE_sovran_jira");
+use common::{BIN, Serve, TempHome};
+use std::process::Command;
 
 #[test]
 fn test_help_lists_every_command() {
@@ -56,21 +55,12 @@ fn test_health_fails_when_nothing_is_set_up() {
 
 #[test]
 fn test_serve_answers_initialize_and_exits_when_stdin_closes() {
-    // An empty HOME: `serve` loads the config at startup, and a real one in
-    // the tester's home would send it to a real Jira site.
-    let home = std::env::temp_dir().join(format!("sovran_jira-cli-it-{}", std::process::id()));
-    std::fs::create_dir_all(&home).expect("create temp home");
-    let mut child = Command::new(BIN)
-        .arg("serve")
-        .env("HOME", &home)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn serve");
-
-    let mut stdin = child.stdin.take().expect("stdin");
-    let request = serde_json::json!({
+    // An empty HOME: a real setup in the tester's home would send the
+    // startup lookup to a real Jira site. Every read and the exit are bounded
+    // by a deadline, and the child is killed and reaped on every path.
+    let home = TempHome::new("cli-it");
+    let mut serve = Serve::start(&home.0);
+    serve.send(&serde_json::json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "initialize",
@@ -79,20 +69,13 @@ fn test_serve_answers_initialize_and_exits_when_stdin_closes() {
             "capabilities": {},
             "clientInfo": { "name": "test", "version": "0" }
         }
-    });
-    writeln!(stdin, "{request}").expect("write initialize");
-    stdin.flush().expect("flush");
-
-    let mut line = String::new();
-    BufReader::new(child.stdout.take().expect("stdout"))
-        .read_line(&mut line)
-        .expect("read response");
+    }));
+    let response = serve.next_json();
 
     // Closing stdin is how a client hangs up; the server must notice and exit.
-    drop(stdin);
-    let status = child.wait().expect("wait for serve");
+    serve.hang_up();
+    let status = serve.wait();
 
-    let response: Value = serde_json::from_str(&line).expect("a JSON-RPC response");
     assert_eq!(response["id"], 1, "{response}");
     assert_eq!(
         response["result"]["serverInfo"]["name"], "sovran-jira",
@@ -103,6 +86,5 @@ fn test_serve_answers_initialize_and_exits_when_stdin_closes() {
         env!("CARGO_PKG_VERSION"),
         "{response}"
     );
-    let _ = std::fs::remove_dir_all(&home);
     assert!(status.success(), "serve exited with {status}");
 }
