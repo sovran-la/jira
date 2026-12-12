@@ -38,3 +38,10 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip", 
 # Markdown → ADF. The plan rules out a hand-written parser; the default features
 # only add the HTML renderer and getopts for its own binary, neither needed.
 pulldown-cmark = { version = "0.13", default-features = false }
+
+# The API token is read with echo off. std can't turn echo off, and the
+# alternative is hand-written termios `unsafe`. rpassword reads from /dev/tty in
+# raw mode, restores the terminal on every exit path (drop, error, and Ctrl-C,
+# which it restores before re-raising), and adds only rtoolbox on top of libc,
+# which is already in the tree.
+rpassword = "7"

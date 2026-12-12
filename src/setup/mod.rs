@@ -1,9 +1,21 @@
 //! `install` and `uninstall`: the terminal walkthrough that runs before any
 //! client config is written, and the cleanup offered once the entries are gone.
 //!
-//! The walkthrough itself (prompts, site check, account, projects) will live in
-//! this directory's submodules. Until it does, both hooks refuse, so neither
-//! command can report success without having done its part.
+//! The hooks here are thin: they check for a terminal and wire up the real
+//! stdin, stdout, home directory, HTTP client and MCP client list. Everything
+//! they call takes those as arguments, so every path is tested with scripted
+//! input and a [`crate::jira::fake::FakeJira`].
+//!
+//! | file | job |
+//! |---|---|
+//! | `prompt.rs` | line, hidden, yes/no and pick-one prompts; [`Stop`] |
+
+pub mod prompt;
+
+#[cfg(test)]
+mod tests;
+
+pub use prompt::{HiddenInput, Prompt, Stop, TerminalHidden};
 
 use sml_mcps::cli::CommandResult;
 
@@ -24,7 +36,7 @@ pub fn uninstall(_args: &[String]) -> CommandResult {
 }
 
 #[cfg(test)]
-mod tests {
+mod stub_tests {
     use super::*;
 
     #[test]
