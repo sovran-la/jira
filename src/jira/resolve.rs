@@ -1,16 +1,22 @@
 //! Turning what a person types into what Jira wants: an assignee into an
 //! account ID, an issue type name into a type, and a link phrase like
 //! `is blocked by` into a link type and which issue goes on which end.
+//!
+//! The assignee and issue type lookups live in their own files; the link
+//! relation, and the direction mapping the live suite must pin, is here.
 
-use super::client::Client;
-use super::error::Error;
-use super::issues::{IssueLink, IssueRef, IssueType, LinkType};
-use super::transport::Request;
-use super::types::User;
-use std::fmt;
+mod assignee;
+mod issue_type;
 
 #[cfg(test)]
 mod tests;
+
+pub use assignee::{USER_SEARCH_LIMIT, assignee, is_account_id};
+pub use issue_type::{DEFAULT_ISSUE_TYPE, issue_type};
+
+use super::error::Error;
+use super::issues::{IssueLink, IssueRef, LinkType};
+use std::fmt;
 
 /// Why a name couldn't be turned into what Jira wants.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,169 +40,6 @@ impl fmt::Display for ResolveError {
             Self::Jira(err) => err.fmt(f),
             Self::Unresolved(message) => f.write_str(message),
         }
-    }
-}
-
-/// How many `user/search` results are asked for: enough to list the
-/// candidates of an ambiguous name, no more.
-pub const USER_SEARCH_LIMIT: usize = 10;
-
-/// Whether `input` is a Jira Cloud account ID, passed through unlooked-up.
-///
-/// Two shapes exist: 24 hex digits (`5b10ac8d82e05b22cc7d4ef5`), and a
-/// numeric prefix, a colon and a UUID
-/// (`557058:f58131cb-b67d-43c7-b30d-6b58d40bd077`). Hex is accepted in either
-/// case. Nothing a person would type as a name or email has either shape.
-pub fn is_account_id(input: &str) -> bool {
-    let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
-    if input.len() == 24 && hex(input) {
-        return true;
-    }
-    let Some((prefix, uuid)) = input.split_once(':') else {
-        return false;
-    };
-    let groups: Vec<&str> = uuid.split('-').collect();
-    !prefix.is_empty()
-        && prefix.bytes().all(|b| b.is_ascii_digit())
-        && groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12])
-        && groups.iter().all(|g| hex(g))
-}
-
-/// The account ID for `input`: `me` (any case) through `/myself`, an account
-/// ID as is (see [`is_account_id`]), anything else (an email or a display
-/// name) through `GET /rest/api/3/user/search?query=`.
-///
-/// One search result is taken. Of several, the one whose display name or
-/// email equals `input` (ignoring case) is taken if exactly one does; else
-/// it's an error listing the candidates. None is an error too.
-pub fn assignee(client: &Client, input: &str) -> Result<String, ResolveError> {
-    let input = input.trim();
-    if input.eq_ignore_ascii_case("me") {
-        return Ok(client.myself()?.account_id);
-    }
-    if is_account_id(input) {
-        return Ok(input.to_string());
-    }
-    let users: Vec<User> = client.json(
-        &format!("looking up user {input:?}"),
-        &Request::get("/rest/api/3/user/search")
-            .query("query", input)
-            .query("maxResults", USER_SEARCH_LIMIT.to_string()),
-    )?;
-    pick_user(input, users)
-}
-
-fn pick_user(input: &str, mut users: Vec<User>) -> Result<String, ResolveError> {
-    match users.len() {
-        0 => Err(ResolveError::Unresolved(format!(
-            "no Jira user matches {input:?}; try their email or full display name"
-        ))),
-        1 => Ok(users.remove(0).account_id),
-        _ => {
-            let exact = |user: &&User| {
-                user.display_name.eq_ignore_ascii_case(input)
-                    || user
-                        .email_address
-                        .as_deref()
-                        .is_some_and(|email| email.eq_ignore_ascii_case(input))
-            };
-            let mut exact_matches = users.iter().filter(exact);
-            if let (Some(only), None) = (exact_matches.next(), exact_matches.next()) {
-                return Ok(only.account_id.clone());
-            }
-            let candidates: Vec<String> = users.iter().map(describe_user).collect();
-            Err(ResolveError::Unresolved(format!(
-                "{input:?} matches more than one Jira user; pass one of their emails or \
-                 account IDs instead:\n{}",
-                candidates.join("\n")
-            )))
-        }
-    }
-}
-
-/// `- Ada Lovelace <ada@acme.com> (account ID 5b10...)`.
-fn describe_user(user: &User) -> String {
-    let email = user
-        .email_address
-        .as_deref()
-        .map(|email| format!(" <{email}>"))
-        .unwrap_or_default();
-    format!(
-        "- {}{email} (account ID {})",
-        user.display_name, user.account_id
-    )
-}
-
-/// The issue type an issue gets when `type` isn't given and it has no parent.
-pub const DEFAULT_ISSUE_TYPE: &str = "Task";
-
-/// Pick the issue type to create in `project`, from `types` (that project's).
-///
-/// `requested` is matched by name, ignoring case and surrounding space, so
-/// `sub-task` finds `Sub-Task`. Without a parent, `requested` defaults to
-/// [`DEFAULT_ISSUE_TYPE`] and must not be a sub-task type. With a parent,
-/// the issue is a sub-task: `requested` must be a sub-task type, and when it
-/// isn't given the project's only sub-task type is used (several is an error
-/// asking which).
-pub fn issue_type<'a>(
-    types: &'a [IssueType],
-    requested: Option<&str>,
-    has_parent: bool,
-    project: &str,
-) -> Result<&'a IssueType, String> {
-    let names = |subtask: Option<bool>| {
-        let names: Vec<&str> = types
-            .iter()
-            .filter(|t| subtask.is_none_or(|s| t.subtask == s))
-            .map(|t| t.name.as_str())
-            .collect();
-        if names.is_empty() {
-            "none".to_string()
-        } else {
-            names.join(", ")
-        }
-    };
-    let requested = match requested.map(str::trim) {
-        Some(name) => name,
-        None if has_parent => {
-            let subtasks: Vec<&IssueType> = types.iter().filter(|t| t.subtask).collect();
-            return match subtasks.as_slice() {
-                [only] => Ok(only),
-                [] => Err(format!(
-                    "{project} has no sub-task issue type, so an issue there can't have a \
-                     parent. Issue types in {project}: {}",
-                    names(None)
-                )),
-                _ => Err(format!(
-                    "{project} has more than one sub-task issue type; pass `type` as one \
-                     of: {}",
-                    names(Some(true))
-                )),
-            };
-        }
-        None => DEFAULT_ISSUE_TYPE,
-    };
-    let Some(found) = types
-        .iter()
-        .find(|t| t.name.eq_ignore_ascii_case(requested))
-    else {
-        return Err(format!(
-            "{project} has no issue type named {requested:?}. Issue types in {project}: {}",
-            names(None)
-        ));
-    };
-    match (has_parent, found.subtask) {
-        (true, false) => Err(format!(
-            "{:?} isn't a sub-task type, so it can't have a parent. Sub-task types in \
-             {project}: {}",
-            found.name,
-            names(Some(true))
-        )),
-        (false, true) => Err(format!(
-            "{:?} is a sub-task type, so it needs `parent` (the issue it belongs under)",
-            found.name
-        )),
-        _ => Ok(found),
     }
 }
 
