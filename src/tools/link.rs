@@ -93,6 +93,15 @@ fn link(session: &Session, args: Args) -> Outcome {
         from,
         &format!("reading {from}'s links before linking"),
     )?;
+    // One may be the key and the other the numeric ID of the same issue.
+    if before.is(to) {
+        return Err(format!(
+            "`from` ({from}) and `to` ({to}) are the same issue, {}; Jira can't link an \
+             issue to itself",
+            before.key
+        )
+        .into());
+    }
     let ends = resolve::link_ends(relation.direction, from, to);
     let type_ref = match &relation.link_type.id {
         Some(id) => json!({"id": id}),
@@ -104,8 +113,8 @@ fn link(session: &Session, args: Args) -> Outcome {
             "/rest/api/3/issueLink",
             json!({
                 "type": type_ref,
-                "inwardIssue": {"key": ends.inward_issue},
-                "outwardIssue": {"key": ends.outward_issue},
+                "inwardIssue": args::issue_ref(ends.inward_issue),
+                "outwardIssue": args::issue_ref(ends.outward_issue),
             }),
         ),
     )?;
@@ -169,10 +178,7 @@ fn confirm(
         .filter_map(|entry| {
             let id = entry.id.as_deref()?;
             let (direction, other) = resolve::reading(entry)?;
-            other
-                .key
-                .eq_ignore_ascii_case(to)
-                .then(|| (!existed.contains(id), direction))
+            other.is(to).then(|| (!existed.contains(id), direction))
         })
         .collect();
     let new: Vec<resolve::Direction> = matching.iter().filter(|m| m.0).map(|m| m.1).collect();

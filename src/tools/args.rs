@@ -49,6 +49,16 @@ pub(crate) fn issue_key<'a>(name: &str, value: &'a str) -> Result<&'a str, Failu
     }
 }
 
+/// How a write names an issue checked by [`issue_key`]: `{"id": ...}` for a
+/// numeric ID, `{"key": ...}` for a key.
+pub(crate) fn issue_ref(value: &str) -> Value {
+    if is_digits(value) {
+        json!({"id": value})
+    } else {
+        json!({"key": value})
+    }
+}
+
 /// A project key (`ENG`: a letter, then letters/digits/underscores) or a
 /// numeric project ID, trimmed. Checked because it goes into a URL path.
 pub(crate) fn project_key(value: &str) -> Result<&str, Failure> {

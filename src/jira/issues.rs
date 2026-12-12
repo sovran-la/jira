@@ -31,9 +31,26 @@ pub struct Named {
 /// An issue as `GET /rest/api/3/issue/{key}` or a search returns it.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 pub struct Issue {
+    /// The numeric issue ID, as a string.
+    pub id: Option<String>,
     pub key: String,
     #[serde(default)]
     pub fields: IssueFields,
+}
+
+impl Issue {
+    /// Whether `wanted` names this issue (see [`names`]).
+    pub fn is(&self, wanted: &str) -> bool {
+        names(&self.key, self.id.as_deref(), wanted)
+    }
+}
+
+/// Whether `wanted`, as a tool argument takes it, names the issue with `key`
+/// and `id`: the key in any case, or the numeric ID. Jira accepts either in
+/// a path or a write, but reads back keys and IDs, never what was typed.
+pub fn names(key: &str, id: Option<&str>, wanted: &str) -> bool {
+    let wanted = wanted.trim();
+    key.eq_ignore_ascii_case(wanted) || id.is_some_and(|id| id == wanted)
 }
 
 /// The fields the summaries render. Only those asked for (`fields=`) arrive.
@@ -54,9 +71,11 @@ pub struct IssueFields {
     pub description: Option<Value>,
 }
 
-/// Another issue as a parent or link end carries it: a key and a few fields.
+/// Another issue as a parent or link end carries it: an ID, a key and a few
+/// fields.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct IssueRef {
+    pub id: Option<String>,
     pub key: String,
     pub fields: Option<IssueRefFields>,
 }
@@ -67,6 +86,11 @@ pub struct IssueRefFields {
 }
 
 impl IssueRef {
+    /// Whether `wanted` names this issue (see [`names`]).
+    pub fn is(&self, wanted: &str) -> bool {
+        names(&self.key, self.id.as_deref(), wanted)
+    }
+
     pub fn summary(&self) -> Option<&str> {
         self.fields.as_ref()?.summary.as_deref()
     }

@@ -99,7 +99,7 @@ fn test_link_ends_put_from_inward_for_an_outward_phrase() {
 fn test_reading_an_entry() {
     let other = IssueRef {
         key: "ENG-2".into(),
-        fields: None,
+        ..Default::default()
     };
     let outward = IssueLink {
         outward_issue: Some(other.clone()),

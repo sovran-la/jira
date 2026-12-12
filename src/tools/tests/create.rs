@@ -16,11 +16,11 @@ pub(super) fn types() -> Value {
     ]})
 }
 
-fn types_request(project: &str) -> Request {
+pub(super) fn types_request(project: &str) -> Request {
     Request::get(types_path(project)).query("maxResults", "200")
 }
 
-fn create_request(fields: Value) -> Request {
+pub(super) fn create_request(fields: Value) -> Request {
     Request::post("/rest/api/3/issue", json!({"fields": fields}))
 }
 
@@ -140,7 +140,8 @@ fn test_parent_makes_a_subtask_and_confirms_it() {
     );
     assert_eq!(
         reply,
-        format!("Created ENG-14 (Sub-Task) under eng-1: Part\n{SITE}/browse/ENG-14")
+        // The parent as Jira recorded it, not as typed.
+        format!("Created ENG-14 (Sub-Task) under ENG-1: Part\n{SITE}/browse/ENG-14")
     );
 }
 

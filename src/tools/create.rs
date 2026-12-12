@@ -120,7 +120,7 @@ fn create(session: &Session, args: Args) -> Outcome {
         );
     }
     if let Some(parent) = parent {
-        fields.insert("parent".into(), json!({"key": parent}));
+        fields.insert("parent".into(), args::issue_ref(parent));
     }
     if let Some(assignee) = args::optional(args.assignee.as_deref()) {
         let account_id = resolve::assignee(client, assignee)?;
@@ -142,8 +142,8 @@ fn create(session: &Session, args: Args) -> Outcome {
 
     let mut text = format!("Created {key} ({})", issue_type.name);
     if let Some(parent) = parent {
-        confirm_parent(session, &key, parent)?;
-        text.push_str(&format!(" under {parent}"));
+        let parent_key = confirm_parent(session, &key, parent)?;
+        text.push_str(&format!(" under {parent_key}"));
     }
     if args.raw.unwrap_or(false) {
         return Ok(summary::raw(&response));
@@ -154,9 +154,14 @@ fn create(session: &Session, args: Args) -> Outcome {
     ))
 }
 
-/// Read `key` back and check Jira recorded `parent` as its parent. The issue
-/// exists either way, so a mismatch says so rather than hiding it.
-fn confirm_parent(session: &Session, key: &str, parent: &str) -> std::result::Result<(), Failure> {
+/// Read `key` back and check Jira recorded `parent` (a key or a numeric ID)
+/// as its parent, returning the parent's key. The issue exists either way,
+/// so a mismatch says so rather than hiding it.
+fn confirm_parent(
+    session: &Session,
+    key: &str,
+    parent: &str,
+) -> std::result::Result<String, Failure> {
     let action = format!("reading back {key} to confirm its parent");
     let value: Value = session.client.json(
         &action,
@@ -164,7 +169,7 @@ fn confirm_parent(session: &Session, key: &str, parent: &str) -> std::result::Re
     )?;
     let issue: Issue = parse(&action, &value)?;
     match issue.fields.parent {
-        Some(found) if found.key.eq_ignore_ascii_case(parent) => Ok(()),
+        Some(found) if found.is(parent) => Ok(found.key),
         Some(found) => Err(Failure::Message(format!(
             "Created {key}, but Jira shows its parent as {} instead of {parent}. Check \
              {key} before relying on it.",

@@ -66,3 +66,21 @@ fn test_link_entry_and_transition_target() {
     let t: Transition = parse("x", &json!({"id": "1", "name": "Go"})).unwrap();
     assert_eq!(t.target(), "");
 }
+
+#[test]
+fn test_an_issue_is_named_by_its_key_in_any_case_or_its_id() {
+    let issue: Issue = parse("x", &json!({"id": "10042", "key": "ENG-7"})).unwrap();
+    let other: IssueRef = parse("x", &json!({"id": "10042", "key": "ENG-7"})).unwrap();
+    for wanted in ["ENG-7", "eng-7", " ENG-7 ", "10042"] {
+        assert!(issue.is(wanted), "{wanted}");
+        assert!(other.is(wanted), "{wanted}");
+    }
+    for not in ["ENG-70", "ENG-1", "1004", "100420", "", "ENG"] {
+        assert!(!issue.is(not), "{not}");
+        assert!(!other.is(not), "{not}");
+    }
+    // No ID read back: only the key names it.
+    let bare: IssueRef = parse("x", &json!({"key": "ENG-7"})).unwrap();
+    assert!(bare.is("ENG-7"));
+    assert!(!bare.is("10042"));
+}
