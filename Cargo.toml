@@ -1,0 +1,47 @@
+[package]
+name = "sovran_jira"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Sovran Jira MCP server - Jira Cloud issues for MCP clients, set up with one command"
+license = "MIT"
+repository = "https://github.com/sovran-la/jira"
+
+[lib]
+name = "sovran_jira"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sovran_jira"
+path = "src/main.rs"
+
+[dependencies]
+# `cli` brings the install/uninstall/serve/health harness and the registry of
+# MCP clients that `install` writes into. Sync, so no async runtime.
+sml_mcps = { version = "0.7", features = ["cli"] }
+
+# Tool arguments in, Jira's REST responses out.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# config.toml at ~/.sovran/jira/: read at serve time, written whole by
+# `install`, so the plain parser rather than toml_edit.
+toml = "0.9"
+
+# Blocking HTTPS to the Jira REST API. rustls rather than native-tls so there is
+# no system OpenSSL to find, and blocking so there is no async runtime. `json`
+# adds `send_json`/`read_json` over the serde crates already listed above.
+# ureq's `rustls` feature brings rustls with the aws-lc-rs provider, which needs
+# a C compiler at build time (cmake is not required).
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip", "json"] }
+
+# Markdown → ADF. The plan rules out a hand-written parser; the default features
+# only add the HTML renderer and getopts for its own binary, neither needed.
+pulldown-cmark = { version = "0.13", default-features = false }
+
+# The API token is read with echo off. std can't turn echo off, and the
+# alternative is hand-written termios `unsafe`. rpassword reads from /dev/tty in
+# raw mode, restores the terminal on every exit path (drop, error, and Ctrl-C,
+# which it restores before re-raising), and adds only rtoolbox on top of libc,
+# which is already in the tree.
+rpassword = "7"

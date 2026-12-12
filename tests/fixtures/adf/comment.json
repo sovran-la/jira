@@ -1,0 +1,34 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        { "type": "mention", "attrs": { "id": "557058:f1e2d3c4-b5a6-4789-9abc-def012345678", "text": "@Priya Natarajan", "accessLevel": "" } },
+        { "type": "text", "text": " I pushed a fix in " },
+        { "type": "text", "text": "this PR", "marks": [{ "type": "link", "attrs": { "href": "https://github.com/acme/api/pull/1234" } }] },
+        { "type": "text", "text": "." },
+        { "type": "hardBreak" },
+        { "type": "text", "text": "Root cause: " },
+        { "type": "text", "text": "retry_count", "marks": [{ "type": "code" }] },
+        { "type": "text", "text": " was " },
+        { "type": "text", "text": "never", "marks": [{ "type": "strong" }, { "type": "em" }] },
+        { "type": "text", "text": " reset " },
+        { "type": "text", "text": "(old behaviour)", "marks": [{ "type": "strike" }] }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "* starred note" }] }] },
+        { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "1. numbered-looking" }] }] }
+      ]
+    },
+    {
+      "type": "nestedExpand",
+      "attrs": { "title": "" },
+      "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "See https://acme.atlassian.net/browse/ENG-9 too" }] }]
+    }
+  ]
+}

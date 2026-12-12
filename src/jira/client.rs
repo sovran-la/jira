@@ -1,0 +1,107 @@
+//! [`Client`]: everything between a tool and the transport. Sends through any
+//! [`Jira`], waits out one 429, maps statuses to [`Error`], decodes JSON.
+
+use super::error::{Error, ErrorKind};
+use super::transport::{Jira, Request, Response};
+use serde::de::DeserializeOwned;
+use std::sync::Arc;
+use std::time::Duration;
+
+#[cfg(test)]
+mod retry_tests;
+#[cfg(test)]
+mod tests;
+
+/// Wait used when a 429 has no usable `Retry-After`.
+pub const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(5);
+
+/// Longest wait honored from `Retry-After`; anything longer is cut to this.
+pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+type Sleep = dyn Fn(Duration) + Send + Sync;
+
+/// The shared logic over a [`Jira`] transport. Cheap to clone.
+#[derive(Clone)]
+pub struct Client {
+    transport: Arc<dyn Jira>,
+    sleep: Arc<Sleep>,
+}
+
+impl Client {
+    /// Over `transport`, sleeping for real on a 429.
+    pub fn new(transport: impl Jira + 'static) -> Self {
+        Self {
+            transport: Arc::new(transport),
+            sleep: Arc::new(std::thread::sleep),
+        }
+    }
+
+    /// Replace how the 429 wait is spent; tests record it instead.
+    pub fn with_sleep(mut self, sleep: impl Fn(Duration) + Send + Sync + 'static) -> Self {
+        self.sleep = Arc::new(sleep);
+        self
+    }
+
+    /// Send `request` and return the 2xx response. `action` says what was
+    /// being attempted and prefixes any error.
+    ///
+    /// A 429 waits for `Retry-After` (see [`retry_after`]) and retries once; a
+    /// second 429 is [`ErrorKind::RateLimited`]. Every other non-2xx maps
+    /// through [`Error`]'s rules.
+    pub fn send(&self, action: &str, request: &Request) -> Result<Response, Error> {
+        let mut response = self.send_once(action, request)?;
+        if response.status == 429 {
+            let wait = retry_after(&response);
+            (self.sleep)(wait);
+            response = self.send_once(action, request)?;
+            if response.status == 429 {
+                return Err(Error::new(action, ErrorKind::RateLimited { waited: wait }));
+            }
+        }
+        if response.is_success() {
+            Ok(response)
+        } else {
+            Err(Error::from_status(action, &response))
+        }
+    }
+
+    /// [`Client::send`], then decode the body as `T`.
+    pub fn json<T: DeserializeOwned>(&self, action: &str, request: &Request) -> Result<T, Error> {
+        let response = self.send(action, request)?;
+        decode(action, &response)
+    }
+
+    /// [`Client::send`] for calls whose success has no body worth reading
+    /// (Jira's 204s on edit, transition and link).
+    pub fn send_ignoring_body(&self, action: &str, request: &Request) -> Result<(), Error> {
+        self.send(action, request).map(|_| ())
+    }
+
+    fn send_once(&self, action: &str, request: &Request) -> Result<Response, Error> {
+        self.transport
+            .send(request)
+            .map_err(|err| Error::new(action, ErrorKind::Unreachable(err)))
+    }
+}
+
+/// Decode `response`'s body as `T`, or [`ErrorKind::Decode`].
+pub fn decode<T: DeserializeOwned>(action: &str, response: &Response) -> Result<T, Error> {
+    serde_json::from_slice(&response.body)
+        .map_err(|err| Error::new(action, ErrorKind::Decode(err.to_string())))
+}
+
+/// How long a 429 asks us to wait: `Retry-After` as whole seconds, capped at
+/// [`MAX_RETRY_AFTER`]; [`DEFAULT_RETRY_AFTER`] when the header is absent or
+/// isn't a number of seconds (the HTTP-date form included, which Jira Cloud
+/// doesn't send). A number too large for a `u64` is still a number: capped.
+pub fn retry_after(response: &Response) -> Duration {
+    let Some(value) = response.header_value("retry-after").map(str::trim) else {
+        return DEFAULT_RETRY_AFTER;
+    };
+    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return DEFAULT_RETRY_AFTER;
+    }
+    value.parse::<u64>().map_or(MAX_RETRY_AFTER, |secs| {
+        Duration::from_secs(secs).min(MAX_RETRY_AFTER)
+    })
+}

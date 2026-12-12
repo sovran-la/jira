@@ -1,0 +1,104 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "panel",
+      "attrs": { "panelType": "warning", "localId": "pn1" },
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            { "type": "text", "text": "Freeze starts " },
+            { "type": "date", "attrs": { "timestamp": "1735603200000", "localId": "d1" } },
+            { "type": "text", "text": "." }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "attrs": { "isNumberColumnEnabled": false, "layout": "default", "localId": "t1", "width": 760 },
+      "content": [
+        {
+          "type": "tableRow",
+          "content": [
+            {
+              "type": "tableHeader",
+              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": [180] },
+              "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Component", "marks": [{ "type": "strong" }] }] }]
+            },
+            {
+              "type": "tableHeader",
+              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": [400] },
+              "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Change", "marks": [{ "type": "strong" }] }] }]
+            },
+            {
+              "type": "tableHeader",
+              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": [180] },
+              "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Ticket", "marks": [{ "type": "strong" }] }] }]
+            }
+          ]
+        },
+        {
+          "type": "tableRow",
+          "content": [
+            {
+              "type": "tableCell",
+              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": [180], "background": "#f4f5f7" },
+              "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "api|gateway" }] }]
+            },
+            {
+              "type": "tableCell",
+              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": [400] },
+              "content": [
+                { "type": "paragraph", "content": [{ "type": "text", "text": "Rate limits per " }, { "type": "text", "text": "tenant_id", "marks": [{ "type": "code" }] }] },
+                { "type": "paragraph", "content": [{ "type": "text", "text": "Docs", "marks": [{ "type": "link", "attrs": { "href": "https://docs.example.com/limits" } }] }] }
+              ]
+            },
+            {
+              "type": "tableCell",
+              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": [180] },
+              "content": [{ "type": "paragraph", "content": [{ "type": "inlineCard", "attrs": { "url": "https://acme.atlassian.net/browse/ENG-500" } }] }]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "expand",
+      "attrs": { "title": "Rollback plan", "localId": "x1" },
+      "content": [
+        {
+          "type": "taskList",
+          "attrs": { "localId": "tl1" },
+          "content": [
+            { "type": "taskItem", "attrs": { "localId": "ti1", "state": "DONE" }, "content": [{ "type": "text", "text": "Snapshot the database" }] },
+            { "type": "taskItem", "attrs": { "localId": "ti2", "state": "TODO" }, "content": [{ "type": "text", "text": "Revert the deploy " }, { "type": "emoji", "attrs": { "shortName": ":warning:", "id": "26a0", "text": "⚠️" } }] }
+          ]
+        }
+      ]
+    },
+    { "type": "rule" },
+    {
+      "type": "blockquote",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            { "type": "text", "text": "Ship it", "marks": [{ "type": "em" }, { "type": "underline" }] },
+            { "type": "text", "text": " — " },
+            { "type": "text", "text": "release captain", "marks": [{ "type": "textColor", "attrs": { "color": "#97a0af" } }] }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "mediaGroup",
+      "content": [
+        { "type": "media", "attrs": { "id": "9a8b7c6d", "type": "file", "collection": "" } },
+        { "type": "media", "attrs": { "id": "1a2b3c4d", "type": "file", "collection": "" } }
+      ]
+    }
+  ]
+}

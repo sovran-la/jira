@@ -1,0 +1,189 @@
+//! `jira_create`: a new issue, or with `parent` a sub-task, confirmed by
+//! reading the parent back.
+
+use super::args::{self, assignee_property, labels_property, schema};
+use super::summary;
+use super::{Failure, Outcome, run};
+use crate::adf::markdown_to_adf;
+use crate::jira::issues::{Created, Issue, IssueTypes, parse};
+use crate::jira::{Request, resolve};
+use crate::server::{AppContext, Session};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use sml_mcps::{CallToolResult, Result, Tool, ToolEnv};
+
+pub const NAME: &str = "jira_create";
+
+/// Issue types asked for in one page; no project has more.
+pub const ISSUE_TYPE_PAGE: u32 = 200;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Args {
+    summary: String,
+    description: Option<String>,
+    #[serde(rename = "type")]
+    issue_type: Option<String>,
+    project: Option<String>,
+    parent: Option<String>,
+    assignee: Option<String>,
+    labels: Option<Vec<String>>,
+    raw: Option<bool>,
+}
+
+pub struct CreateTool;
+
+impl Tool<AppContext> for CreateTool {
+    fn name(&self) -> &str {
+        NAME
+    }
+
+    fn description(&self) -> &str {
+        "Create a Jira issue. With `parent`, creates a sub-task under that issue and confirms \
+         the parent took before reporting success. Returns the new key and its URL."
+    }
+
+    fn schema(&self) -> Value {
+        schema(
+            json!({
+                "summary": {"type": "string", "description": "The issue's title."},
+                "description": {
+                    "type": "string",
+                    "description": "The body, in markdown. Bare issue keys become links."
+                },
+                "type": {
+                    "type": "string",
+                    "description": "Issue type name as the project has it (Task, Bug, Story, \
+                                    ...), any case. Defaults to Task, or to the project's \
+                                    sub-task type when `parent` is given."
+                },
+                "project": {
+                    "type": "string",
+                    "description": "Project key. Defaults to the user's default project."
+                },
+                "parent": {
+                    "type": "string",
+                    "description": "Issue key to create a sub-task under, e.g. ENG-123."
+                },
+                "assignee": assignee_property(),
+                "labels": labels_property(" to set")
+            }),
+            &["summary"],
+        )
+    }
+
+    fn execute(
+        &self,
+        args: Value,
+        context: &mut AppContext,
+        _env: &ToolEnv,
+    ) -> Result<CallToolResult> {
+        Ok(self.call(args, context))
+    }
+}
+
+impl CreateTool {
+    pub fn call(&self, args: Value, context: &AppContext) -> CallToolResult {
+        run(NAME, args, context, create)
+    }
+}
+
+fn create(session: &Session, args: Args) -> Outcome {
+    let config = &session.config;
+    let client = &session.client;
+    let summary_text = args::required("summary", &args.summary)?;
+    let project = match args::optional(args.project.as_deref()) {
+        Some(project) => args::project_key(project)?,
+        None => config.default_project.as_str(),
+    };
+    let parent = match args::optional(args.parent.as_deref()) {
+        Some(parent) => Some(args::issue_key("parent", parent)?),
+        None => None,
+    };
+
+    let types: IssueTypes = client.json(
+        &format!("listing {project}'s issue types"),
+        &Request::get(format!("/rest/api/3/issue/createmeta/{project}/issuetypes"))
+            .query("maxResults", ISSUE_TYPE_PAGE.to_string()),
+    )?;
+    let requested = args::optional(args.issue_type.as_deref());
+    let issue_type = resolve::issue_type(&types.issue_types, requested, parent.is_some(), project)?;
+
+    let mut fields = Map::new();
+    fields.insert("project".into(), json!({"key": project}));
+    fields.insert("summary".into(), json!(summary_text));
+    fields.insert("issuetype".into(), json!({"id": issue_type.id}));
+    if let Some(description) = args.description.as_deref() {
+        fields.insert(
+            "description".into(),
+            markdown_to_adf(description, &config.site, &config.projects),
+        );
+    }
+    if let Some(parent) = parent {
+        fields.insert("parent".into(), args::issue_ref(parent));
+    }
+    let assignee = match args::optional(args.assignee.as_deref()) {
+        Some(assignee) => Some(resolve::assignee(client, assignee)?),
+        None => None,
+    };
+    if let Some(assignee) = &assignee {
+        fields.insert("assignee".into(), json!({"accountId": assignee.account_id}));
+    }
+    if let Some(labels) = args.labels {
+        fields.insert("labels".into(), json!(args::labels(labels)));
+    }
+
+    let action = format!("creating the issue in {project}");
+    let response: Value = client.json(
+        &action,
+        &Request::post("/rest/api/3/issue", json!({"fields": fields})),
+    )?;
+    let created: Created = parse(&action, &response)?;
+    let key = created
+        .key
+        .ok_or_else(|| Failure::Message(format!("{action}: Jira's reply had no issue key")))?;
+
+    let mut text = format!("Created {key} ({})", issue_type.name);
+    if let Some(parent) = parent {
+        let parent_key = confirm_parent(session, &key, parent)?;
+        text.push_str(&format!(" under {parent_key}"));
+    }
+    if let Some(assignee) = &assignee {
+        text.push_str(&format!(", assigned to {}", assignee.describe()));
+    }
+    if args.raw.unwrap_or(false) {
+        return Ok(summary::raw(&response));
+    }
+    Ok(format!(
+        "{text}: {summary_text}\n{}",
+        summary::browse_url(&config.site, &key)
+    ))
+}
+
+/// Read `key` back and check Jira recorded `parent` (a key or a numeric ID)
+/// as its parent, returning the parent's key. The issue exists either way,
+/// so a mismatch says so rather than hiding it.
+fn confirm_parent(
+    session: &Session,
+    key: &str,
+    parent: &str,
+) -> std::result::Result<String, Failure> {
+    let action = format!("reading back {key} to confirm its parent");
+    let value: Value = session.client.json(
+        &action,
+        &Request::get(format!("/rest/api/3/issue/{key}")).query("fields", "parent"),
+    )?;
+    let issue: Issue = parse(&action, &value)?;
+    match issue.fields.parent {
+        Some(found) if found.is(parent) => Ok(found.key),
+        Some(found) => Err(Failure::Message(format!(
+            "Created {key}, but Jira shows its parent as {} instead of {parent}. Check \
+             {key} before relying on it.",
+            found.key
+        ))),
+        None => Err(Failure::Message(format!(
+            "Created {key}, but Jira shows no parent on it, not {parent}. Check {key} \
+             before relying on it."
+        ))),
+    }
+}
