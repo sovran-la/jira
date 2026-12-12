@@ -1,17 +1,21 @@
 //! Shared scaffolding for the setup tests: scripted terminal input, a hidden
 //! token queue, and canned Jira replies.
 
+mod account_tests;
 mod prompt_tests;
 mod site_tests;
 
+use super::Credentials;
 use super::prompt::{HiddenInput, Prompt, Stop};
 use crate::jira::Method;
 use crate::jira::fake::FakeJira;
 use serde_json::json;
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{self, Cursor};
 
 pub(super) const SITE: &str = "https://acme.atlassian.net";
+pub(super) const EMAIL: &str = "you@acme.com";
 pub(super) const TOKEN: &str = "tok-SECRET-1234567890";
 
 /// Hidden answers in order; `None`, or running out, is end of input.
@@ -49,6 +53,18 @@ pub(super) fn with_prompt<T>(
 pub(super) fn cloud(fake: &FakeJira) {
     fake.on(Method::Get, "/rest/api/3/serverInfo")
         .reply(200, json!({"baseUrl": SITE, "deploymentType": "Cloud"}));
+}
+
+pub(super) fn myself(fake: &FakeJira, name: &str, email: Option<&str>) {
+    fake.on(Method::Get, "/rest/api/3/myself").reply(
+        200,
+        json!({"accountId": "acc-1", "displayName": name, "emailAddress": email}),
+    );
+}
+
+pub(super) fn rejected(fake: &FakeJira) {
+    fake.on(Method::Get, "/rest/api/3/myself")
+        .reply(401, json!({"errorMessages": ["Unauthorized"]}));
 }
 
 /// The paths of every request sent, in order.

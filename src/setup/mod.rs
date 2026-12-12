@@ -10,7 +10,9 @@
 //! |---|---|
 //! | `prompt.rs` | line, hidden, yes/no and pick-one prompts; [`Stop`] |
 //! | `site.rs` | URL trimming and the `serverInfo` check |
+//! | `account.rs` | email, token, `/myself` and the who-is-this confirm |
 
+pub mod account;
 pub mod prompt;
 pub mod site;
 
@@ -19,7 +21,38 @@ mod tests;
 
 pub use prompt::{HiddenInput, Prompt, Stop, TerminalHidden};
 
+use crate::jira::{Client, HttpJira};
 use sml_mcps::cli::CommandResult;
+use std::fmt;
+
+/// An email and API token: HTTP Basic for Jira Cloud.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Credentials {
+    pub email: String,
+    pub token: String,
+}
+
+/// Never prints the token, so a stray `{:?}` can't leak it.
+impl fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Credentials")
+            .field("email", &self.email)
+            .field("token", &"<hidden>")
+            .finish()
+    }
+}
+
+/// Builds a [`Client`] for a site: without credentials for `serverInfo`, with
+/// them for everything after.
+pub type Connect<'a> = dyn Fn(&str, Option<&Credentials>) -> Client + 'a;
+
+/// The real [`Connect`]: [`HttpJira`].
+pub fn connect_http(site: &str, credentials: Option<&Credentials>) -> Client {
+    match credentials {
+        Some(c) => Client::new(HttpJira::new(site, &c.email, &c.token)),
+        None => Client::new(HttpJira::anonymous(site)),
+    }
+}
 
 /// The `on_install` hook: walk the user through setup, then let the harness
 /// write the client entries. An `Err` stops the install with nothing changed.
