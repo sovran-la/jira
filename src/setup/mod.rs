@@ -13,17 +13,20 @@
 //! | `site.rs` | URL trimming and the `serverInfo` check |
 //! | `account.rs` | email, token, `/myself` and the who-is-this confirm |
 //! | `projects.rs` | lookup by key or name, permissions, default pick |
+//! | `uninstall.rs` | the offer to delete the config and token |
 
 pub mod account;
 pub mod projects;
 pub mod prompt;
 pub mod site;
+mod uninstall;
 mod walkthrough;
 
 #[cfg(test)]
 mod tests;
 
 pub use prompt::{HiddenInput, Prompt, Stop, TerminalHidden};
+pub use uninstall::cleanup;
 pub use walkthrough::{Setup, run};
 
 use crate::config::Paths;
@@ -123,20 +126,14 @@ pub fn install(args: &[String]) -> CommandResult {
 /// The `on_uninstall` hook, run after the harness has removed the client
 /// entries: offer to delete the config and the token file.
 pub fn uninstall(_args: &[String]) -> CommandResult {
-    Err(
-        "sovran_jira uninstall: config and token cleanup is not built yet; \
-         ~/.sovran/jira was left in place"
-            .into(),
-    )
-}
-
-#[cfg(test)]
-mod stub_tests {
-    use super::*;
-
-    #[test]
-    fn test_uninstall_refuses_until_cleanup_exists() {
-        let err = uninstall(&[]).expect_err("a stub uninstall must not succeed");
-        assert!(err.to_string().contains("not built yet"), "{err}");
-    }
+    let paths = Paths::from_home()?;
+    let stdin = io::stdin();
+    let interactive = stdin.is_terminal();
+    cleanup(
+        &mut stdin.lock(),
+        &mut io::stdout().lock(),
+        &paths,
+        interactive,
+    )?;
+    Ok(())
 }
