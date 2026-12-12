@@ -64,6 +64,10 @@ const CORPUS: &[&str] = &[
     "`ENG-12` stays code",
     "ENG-1 ENG-2 ENG-3",
     "x-ENG-1 and ENG_X-2",
+    "[https://acme.atlassian.net/browse/ENG-12](https://acme.atlassian.net/browse/ENG-12)x",
+    "x[https://acme.atlassian.net/browse/ENG-12](https://acme.atlassian.net/browse/ENG-12)",
+    "**https://acme.atlassian.net/browse/ENG-7**1.",
+    "https://acme.atlassian.net/browse/ENG-7?a=1x and ENG-7_",
     // Escaping.
     "\\# not a heading",
     "\\- not a list\\\n\\+ nor this\\\n1\\. nor this",

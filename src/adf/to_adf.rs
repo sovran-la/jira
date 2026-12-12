@@ -2,11 +2,12 @@
 //! frames and a stack of open inline marks; each inline container's children
 //! are tidied by [`super::inline_adf`] when it closes.
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
 
 use super::frames::{Frame, Kind, frame};
 use super::inline_adf::{self, Mark};
+use super::links::{self, CardLink};
 use super::smart_links::Site;
 
 /// Nesting cap for block quotes and lists. Deeper containers become
@@ -33,6 +34,7 @@ struct Builder<'s> {
     frames: Vec<Frame>,
     marks: Vec<Mark>,
     image: Option<Image>,
+    link: CardLink,
 }
 
 impl<'s> Builder<'s> {
@@ -42,10 +44,12 @@ impl<'s> Builder<'s> {
             frames: vec![frame(Kind::Doc)],
             marks: Vec::new(),
             image: None,
+            link: CardLink::default(),
         }
     }
 
     fn event(&mut self, event: Event<'_>) {
+        self.link.observe(&event, self.site);
         match event {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
@@ -75,7 +79,7 @@ impl<'s> Builder<'s> {
     fn start(&mut self, tag: Tag<'_>) {
         let kind = match tag {
             Tag::Paragraph => Kind::Paragraph,
-            Tag::Heading { level, .. } => Kind::Heading(heading_level(level)),
+            Tag::Heading { level, .. } => Kind::Heading(level as u8),
             Tag::BlockQuote(_) => self.container(Kind::BlockQuote),
             Tag::CodeBlock(kind) => Kind::CodeBlock(match kind {
                 CodeBlockKind::Fenced(info) => info
@@ -103,13 +107,9 @@ impl<'s> Builder<'s> {
                 dest_url,
                 ..
             } => {
-                // pulldown-cmark gives `<a@b.com>` a bare address as its URL.
-                let href = if link_type == LinkType::Email && !dest_url.starts_with("mailto:") {
-                    format!("mailto:{dest_url}")
-                } else {
-                    dest_url.to_string()
-                };
-                return self.marks.push(Mark::Link(href));
+                return self
+                    .marks
+                    .push(Mark::Link(links::href(link_type, &dest_url)));
             }
             Tag::Image { dest_url, .. } => {
                 self.image = Some(Image {
@@ -136,7 +136,12 @@ impl<'s> Builder<'s> {
             TagEnd::Emphasis => pop_mark(&mut self.marks, |m| *m == Mark::Em),
             TagEnd::Strong => pop_mark(&mut self.marks, |m| *m == Mark::Strong),
             TagEnd::Strikethrough => pop_mark(&mut self.marks, |m| *m == Mark::Strike),
-            TagEnd::Link => pop_mark(&mut self.marks, |m| matches!(m, Mark::Link(_))),
+            TagEnd::Link => {
+                pop_mark(&mut self.marks, |m| matches!(m, Mark::Link(_)));
+                if let Some(link) = self.link.take() {
+                    link.replace(&mut self.top().children);
+                }
+            }
             TagEnd::Image => self.finish_image(),
             TagEnd::FootnoteDefinition
             | TagEnd::DefinitionList
@@ -288,17 +293,6 @@ impl<'s> Builder<'s> {
 fn pop_mark(marks: &mut Vec<Mark>, is: impl Fn(&Mark) -> bool) {
     if let Some(index) = marks.iter().rposition(is) {
         marks.remove(index);
-    }
-}
-
-fn heading_level(level: HeadingLevel) -> u8 {
-    match level {
-        HeadingLevel::H1 => 1,
-        HeadingLevel::H2 => 2,
-        HeadingLevel::H3 => 3,
-        HeadingLevel::H4 => 4,
-        HeadingLevel::H5 => 5,
-        HeadingLevel::H6 => 6,
     }
 }
 

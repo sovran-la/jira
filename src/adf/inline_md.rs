@@ -101,10 +101,7 @@ impl Writer {
                 return;
             }
         }
-        // `!` right before `[` would make the link an image.
-        if self.out.ends_with('!') {
-            self.out.insert(self.out.len() - 1, '\\');
-        }
+        self.guard_bang();
         self.out.push('[');
         self.items(items);
         self.close_to(Marks::default());
@@ -170,9 +167,20 @@ impl Writer {
             }
             Item::Raw(markdown) => {
                 self.flush_pending(false);
+                if markdown.starts_with('[') {
+                    self.guard_bang();
+                }
                 self.out.push_str(markdown);
             }
             Item::Text { .. } => {}
+        }
+    }
+
+    /// Escapes a `!` just written, which right before `[` would make a link
+    /// an image.
+    fn guard_bang(&mut self) {
+        if self.out.ends_with('!') {
+            self.out.insert(self.out.len() - 1, '\\');
         }
     }
 

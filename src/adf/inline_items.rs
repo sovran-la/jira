@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use super::{attr_str, children, escape, node_type, smart_links};
+use super::{attr_str, card_md, children, escape, node_type};
 
 /// Past this depth, inline nesting (which ADF never has legitimately) is not
 /// followed, so hostile input cannot exhaust the stack.
@@ -83,7 +83,7 @@ pub(super) fn flatten(nodes: &[Value], items: &mut Vec<Item>, depth: usize) {
             }
             "inlineCard" => {
                 if let Some(url) = card_url(node) {
-                    items.push(Item::Raw(card(url, nodes, i)));
+                    items.push(Item::Raw(card_md::card(url, nodes, i)));
                 }
             }
             "date" => items.push(Item::Raw(date(node))),
@@ -151,28 +151,6 @@ fn text(node: &Value, items: &mut Vec<Item>) {
             });
         }
     }
-}
-
-/// A card as its bare key when that re-parses as a key next to its
-/// neighbouring text nodes (as markdown → ADF judges them), else its URL:
-/// `ENG-7**x**` would come back as text, `<url>**x**` as a card.
-fn card(url: &str, nodes: &[Value], i: usize) -> String {
-    let before = i
-        .checked_sub(1)
-        .and_then(|p| text_of(nodes.get(p)))
-        .and_then(|t| t.chars().next_back());
-    let after = text_of(nodes.get(i + 1)).and_then(|t| t.chars().next());
-    match smart_links::browse_key(url) {
-        Some(key) if smart_links::key_stands_alone(before, after) => key.to_string(),
-        _ => escape::text(url),
-    }
-}
-
-/// A text node's text.
-fn text_of(node: Option<&Value>) -> Option<&str> {
-    node.filter(|n| node_type(n) == "text")?
-        .get("text")?
-        .as_str()
 }
 
 /// An inline card's URL; cards resolved from JSON-LD carry it in `data`.

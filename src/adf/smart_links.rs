@@ -62,7 +62,7 @@ impl Site {
     /// If `url` is a browse URL on this site (http or https, any host case),
     /// the canonical form of it on the configured base, query and fragment
     /// kept. Otherwise `None`.
-    fn canonical_browse_url(&self, url: &str) -> Option<String> {
+    pub(crate) fn canonical_browse_url(&self, url: &str) -> Option<String> {
         let (_, rest) = split_scheme(url)?;
         let host = host_of(rest);
         if !host.eq_ignore_ascii_case(&self.host) {
@@ -146,15 +146,25 @@ pub(crate) fn split<'a>(
 /// `http(s)://<host>/browse/KEY` with nothing after the key. Used when
 /// rendering ADF, which does not know which site it came from.
 pub(crate) fn browse_key(url: &str) -> Option<&str> {
+    match browse_parts(url)? {
+        (key, "") => Some(key),
+        _ => None,
+    }
+}
+
+/// Whether `url` is a browse URL on any host, query and fragment allowed.
+pub(crate) fn is_browse_url(url: &str) -> bool {
+    browse_parts(url).is_some()
+}
+
+/// The key and the query or fragment after it, of a browse URL on any host.
+fn browse_parts(url: &str) -> Option<(&str, &str)> {
     let (_, rest) = split_scheme(url.trim())?;
     let host = host_of(rest);
     if host.is_empty() {
         return None;
     }
-    match browse_path(&rest[host.len()..])? {
-        (key, "") => Some(key),
-        _ => None,
-    }
+    browse_path(&rest[host.len()..])
 }
 
 /// Whether a bare key between these neighbouring characters is read as a
@@ -237,7 +247,7 @@ fn key_len(s: &str) -> Option<usize> {
 
 /// The URL at the start of `s`: up to whitespace, `<`, `>` or `"`, without
 /// trailing punctuation that more likely ends the sentence.
-fn url_token(s: &str) -> &str {
+pub(crate) fn url_token(s: &str) -> &str {
     let end = s
         .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"'))
         .unwrap_or(s.len());

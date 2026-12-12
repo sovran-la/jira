@@ -6,7 +6,7 @@ use super::{SITE, assert_round_trip, assert_valid, from_content, marked, para, p
 use crate::adf::markdown_to_adf;
 
 /// ADF content renders as `markdown`, which converts back to the same ADF.
-fn assert_adf_stable(content: Value, markdown: &str) {
+pub(super) fn assert_adf_stable(content: Value, markdown: &str) {
     let rendered = from_content(content.clone());
     assert_eq!(rendered, markdown, "rendered markdown for {content}");
     let doc = markdown_to_adf(&rendered, SITE, &projects());
