@@ -31,8 +31,11 @@ pub const CONFIG_FILE_NAME: &str = "config.toml";
 /// File name of the API token inside the state directory.
 pub const TOKEN_FILE_NAME: &str = "token";
 
-/// The only scheme a saved `site` may have.
+/// The scheme a saved `site` must have, except on loopback.
 const HTTPS: &str = "https://";
+
+/// Plain http, allowed only for a loopback host (see [`Config::validate`]).
+const HTTP: &str = "http://";
 
 /// The first line of every config `install` writes, as the plan shows it.
 const HEADER: &str = "# ~/.sovran/jira/config.toml - written by `sovran_jira install`\n";
@@ -140,14 +143,13 @@ impl Config {
     ///
     /// The site is checked because every call sends the email and token as
     /// Basic auth: over plain `http://` (a hand edit; install always writes
-    /// `https://`) that would put the token on the wire in clear.
+    /// `https://`) that would put the token on the wire in clear. The one
+    /// exception is a loopback host (`127.0.0.1`, `[::1]`, `localhost`),
+    /// where nothing leaves the machine; local test stubs rely on it.
     pub fn validate(&self) -> Result<(), String> {
-        let host = self
-            .site
-            .get(..HTTPS.len())
-            .filter(|scheme| scheme.eq_ignore_ascii_case(HTTPS))
-            .map(|_| &self.site[HTTPS.len()..]);
-        if host.is_none_or(|host| host.trim().is_empty()) {
+        let https = strip_scheme(&self.site, HTTPS).is_some_and(|host| !host.trim().is_empty());
+        let loopback = strip_scheme(&self.site, HTTP).is_some_and(is_loopback);
+        if !https && !loopback {
             return Err(format!(
                 "`site` {:?} must be an https:// address, like \"https://acme.atlassian.net\": \
                  the API token is sent with every call and must not go over plain http",
@@ -165,6 +167,32 @@ impl Config {
         }
         Ok(())
     }
+}
+
+/// What follows `scheme` in `site`, matched case-insensitively.
+fn strip_scheme<'a>(site: &'a str, scheme: &str) -> Option<&'a str> {
+    site.get(..scheme.len())
+        .filter(|found| found.eq_ignore_ascii_case(scheme))
+        .map(|_| &site[scheme.len()..])
+}
+
+/// Whether `authority` (host, optional port, optional path) names a loopback
+/// host exactly: `127.0.0.1`, `[::1]` or `localhost`, not a longer name that
+/// merely starts with one. Any userinfo (`user@`) is refused outright: in
+/// `localhost:80@acme.com` the host is `acme.com`.
+fn is_loopback(authority: &str) -> bool {
+    let authority = authority.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return false;
+    }
+    let host = match authority.strip_prefix('[') {
+        Some(rest) => match rest.split_once(']') {
+            Some((inner, port)) if port.is_empty() || port.starts_with(':') => inner,
+            _ => return false,
+        },
+        None => authority.split(':').next().unwrap_or_default(),
+    };
+    host == "127.0.0.1" || host == "::1" || host.eq_ignore_ascii_case("localhost")
 }
 
 /// Why the config couldn't be found, read, parsed or written.

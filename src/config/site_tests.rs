@@ -104,3 +104,46 @@ fn test_the_site_is_checked_before_the_projects() {
     let message = config.validate().unwrap_err();
     assert!(message.starts_with("`site` "), "{message}");
 }
+
+/// Plain http to a loopback host never leaves the machine, so it is allowed;
+/// the local test stubs depend on it.
+#[test]
+fn test_plain_http_is_accepted_for_a_loopback_host_only() {
+    for site in [
+        "http://127.0.0.1:5555",
+        "http://127.0.0.1",
+        "HTTP://localhost:8080",
+        "http://LOCALHOST",
+        "http://[::1]:8080",
+        "http://[::1]",
+    ] {
+        let config = with_site(site);
+        assert_eq!(config.validate(), Ok(()), "{site}");
+        let dir = TestDir::new("config-loopback");
+        let paths = dir.paths();
+        config.save(&paths).unwrap();
+        assert_eq!(Config::load(&paths).unwrap(), Some(config), "{site}");
+    }
+}
+
+/// A name or address that only starts like a loopback host is not one.
+#[test]
+fn test_plain_http_to_a_lookalike_of_loopback_is_rejected() {
+    for site in [
+        "http://127.0.0.1.acme.com",
+        "http://localhost.acme.com",
+        "http://localhostx",
+        "http://127.0.0.2",
+        "http://10.0.0.1:8080",
+        "http://[::1]x",
+        "http://[::1",
+        "http://",
+        "http://127.0.0.1@acme.com",
+        "http://localhost:80@acme.com",
+    ] {
+        let dir = TestDir::new("config-lookalike");
+        let paths = dir.paths();
+        let err = with_site(site).save(&paths).unwrap_err();
+        assert_rejected_site(err, &paths, site);
+    }
+}
