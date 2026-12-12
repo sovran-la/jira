@@ -1,5 +1,6 @@
-//! `jira_create`: a new issue, or with `parent` a sub-task, confirmed by
-//! reading the parent back.
+//! `jira_create`: a new issue, or with `parent` a child of that issue (a
+//! sub-task by default, or the given type, such as a Story under an Epic),
+//! confirmed by reading the parent back.
 
 use super::args::{self, assignee_property, labels_property, schema};
 use super::summary;
@@ -39,8 +40,12 @@ impl Tool<AppContext> for CreateTool {
     }
 
     fn description(&self) -> &str {
-        "Create a Jira issue. With `parent`, creates a sub-task under that issue and confirms \
-         the parent took before reporting success. Returns the new key and its URL."
+        "Create a Jira issue. With `parent` and no `type`, creates a sub-task under that \
+         issue. With `parent` and a type such as Story or Task, creates that type with \
+         `parent` set (e.g. a Story under an Epic); Jira decides whether it allows the \
+         pairing, and its error is returned if not. A sub-task type always needs `parent`. \
+         Confirms the parent took before reporting success. Returns the new key and its \
+         URL."
     }
 
     fn schema(&self) -> Value {
@@ -55,7 +60,9 @@ impl Tool<AppContext> for CreateTool {
                     "type": "string",
                     "description": "Issue type name as the project has it (Task, Bug, Story, \
                                     ...), any case. Defaults to Task, or to the project's \
-                                    sub-task type when `parent` is given."
+                                    sub-task type when `parent` is given. With \
+                                    `parent`, a non-sub-task type (e.g. Story under \
+                                    an Epic) is sent as given."
                 },
                 "project": {
                     "type": "string",
@@ -63,7 +70,10 @@ impl Tool<AppContext> for CreateTool {
                 },
                 "parent": {
                     "type": "string",
-                    "description": "Issue key to create a sub-task under, e.g. ENG-123."
+                    "description": "Issue key of the new issue's parent, e.g. ENG-123. \
+                                    Without `type`, the new issue is a sub-task of it; \
+                                    with `type`, it is that type with this parent \
+                                    (e.g. a Story under an Epic), if Jira allows it."
                 },
                 "assignee": assignee_property(),
                 "labels": labels_property(" to set")

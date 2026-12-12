@@ -23,22 +23,6 @@ fn test_unknown_type_lists_the_projects_types_and_creates_nothing() {
 }
 
 #[test]
-fn test_parent_with_a_non_subtask_type_is_refused() {
-    let fake = FakeJira::new();
-    fake.on(Method::Get, &types_path("ENG")).reply(200, types());
-    let message = err(call(
-        "jira_create",
-        json!({"summary": "x", "type": "Task", "parent": "ENG-1"}),
-        &ready(&fake),
-    ));
-    assert!(
-        message.contains("\"Task\" isn't a sub-task type"),
-        "{message}"
-    );
-    assert_eq!(fake.requests().len(), 1);
-}
-
-#[test]
 fn test_subtask_type_without_parent_is_refused() {
     let fake = FakeJira::new();
     fake.on(Method::Get, &types_path("ENG")).reply(200, types());

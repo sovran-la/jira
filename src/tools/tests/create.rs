@@ -108,7 +108,7 @@ fn test_issue_types_read_from_values_too() {
     );
 }
 
-fn parent_readback(parent: Option<&str>) -> Value {
+pub(super) fn parent_readback(parent: Option<&str>) -> Value {
     json!({"key": "ENG-14", "fields": {"parent": parent.map(|key| json!({"key": key}))}})
 }
 
