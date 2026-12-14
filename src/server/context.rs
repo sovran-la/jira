@@ -6,11 +6,17 @@
 //! tool call (two small files), so rerunning `sovran_jira install` takes
 //! effect on the next call: the gate's "then try again" and the 401's "rerun
 //! install" both come true without restarting the client.
+//!
+//! The client built from them is kept and reused while the site, email and
+//! token read are the ones it was built from, so calls share its connection
+//! pool instead of each paying a new TCP and TLS handshake. Any of the three
+//! changing builds a new one.
 
 use crate::config::{Config, ConfigError, Paths};
 use crate::jira::Client;
 use crate::secret;
 use crate::tools::gate;
+use std::sync::{Mutex, PoisonError};
 
 /// The config and the client built from it, for one tool call.
 #[derive(Clone)]
@@ -36,7 +42,22 @@ enum Source {
     Disk {
         paths: Result<Paths, ConfigError>,
         connect: Box<Connect>,
+        built: Mutex<Option<Built>>,
     },
+}
+
+/// The last client `connect` built, and what it was built from.
+struct Built {
+    site: String,
+    email: String,
+    token: String,
+    client: Client,
+}
+
+impl Built {
+    fn from(&self, config: &Config, token: &str) -> bool {
+        self.site == config.site && self.email == config.email && self.token == token
+    }
 }
 
 impl AppContext {
@@ -60,9 +81,9 @@ impl AppContext {
     }
 
     /// Read the config, then the token, from `paths` on every
-    /// [`AppContext::session`] call, building the client with `connect`.
-    /// Never fails: `serve` must start either way so the tools can say what's
-    /// wrong.
+    /// [`AppContext::session`] call, building the client with `connect` when
+    /// the site, email or token differ from the last one built. Never fails:
+    /// `serve` must start either way so the tools can say what's wrong.
     pub fn from_paths(
         paths: Result<Paths, ConfigError>,
         connect: impl Fn(&Config, &str) -> Client + Send + Sync + 'static,
@@ -71,6 +92,7 @@ impl AppContext {
             source: Source::Disk {
                 paths,
                 connect: Box::new(connect),
+                built: Mutex::new(None),
             },
         }
     }
@@ -82,12 +104,21 @@ impl AppContext {
     pub fn session(&self) -> Result<Session, String> {
         match &self.source {
             Source::Fixed(state) => state.clone(),
-            Source::Disk { paths, connect } => load(paths.as_ref(), connect),
+            Source::Disk {
+                paths,
+                connect,
+                built,
+            } => {
+                let (config, token) = load(paths.as_ref())?;
+                let client = reuse_or_connect(built, connect, &config, &token);
+                Ok(Session { config, client })
+            }
         }
     }
 }
 
-fn load(paths: Result<&Paths, &ConfigError>, connect: &Connect) -> Result<Session, String> {
+/// The config and token at `paths`, or the gate's reply.
+fn load(paths: Result<&Paths, &ConfigError>) -> Result<(Config, String), String> {
     let paths = paths.map_err(gate::config_unusable)?;
     let config = match Config::load(paths) {
         Ok(Some(config)) => config,
@@ -95,11 +126,31 @@ fn load(paths: Result<&Paths, &ConfigError>, connect: &Connect) -> Result<Sessio
         Err(err) => return Err(gate::config_unusable(&err)),
     };
     match secret::read(paths) {
-        Ok(Some(token)) => {
-            let client = connect(&config, &token);
-            Ok(Session { config, client })
-        }
+        Ok(Some(token)) => Ok((config, token)),
         Ok(None) => Err(gate::NOT_SET_UP.to_string()),
         Err(err) => Err(gate::token_unusable(&err)),
     }
+}
+
+/// The client `built` holds when it was built from `config`'s site and
+/// email and `token`; otherwise a new one from `connect`, kept for next time.
+/// A `connect` that panicked leaves the previous client in place.
+fn reuse_or_connect(
+    built: &Mutex<Option<Built>>,
+    connect: &Connect,
+    config: &Config,
+    token: &str,
+) -> Client {
+    let mut built = built.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(built) = built.as_ref().filter(|built| built.from(config, token)) {
+        return built.client.clone();
+    }
+    let client = connect(config, token);
+    *built = Some(Built {
+        site: config.site.clone(),
+        email: config.email.clone(),
+        token: token.to_string(),
+        client: client.clone(),
+    });
+    client
 }

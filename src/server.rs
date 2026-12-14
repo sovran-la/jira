@@ -11,6 +11,8 @@ mod context;
 mod instructions;
 
 #[cfg(test)]
+mod reuse_tests;
+#[cfg(test)]
 mod startup_tests;
 #[cfg(test)]
 mod tests;
@@ -61,7 +63,8 @@ fn connect_at_startup(config: &Config, token: &str) -> Client {
 }
 
 /// The `instructions` `serve` sends, from the setup at `paths`, its one
-/// Jira call bounded by [`STARTUP_TIMEOUT`].
+/// Jira call bounded by [`STARTUP_TIMEOUT`]. Through a context of its own, so
+/// that short-timeout client is never the one tool calls reuse.
 pub fn startup_instructions(paths: Result<Paths, ConfigError>) -> String {
     instructions(&AppContext::from_paths(paths, connect_at_startup))
 }
