@@ -12,6 +12,7 @@
 //! pool instead of each paying a new TCP and TLS handshake. Any of the three
 //! changing builds a new one.
 
+use super::stale::{Described, Told};
 use crate::config::{Config, ConfigError, Paths};
 use crate::jira::Client;
 use crate::secret;
@@ -32,6 +33,9 @@ pub type Connect = dyn Fn(&Config, &str) -> Client + Send + Sync;
 /// Shared by every tool call.
 pub struct AppContext {
     source: Source,
+    /// What the agent was last told about the setup, when tracked (see
+    /// [`AppContext::instructed`]).
+    told: Option<Told>,
 }
 
 enum Source {
@@ -65,6 +69,7 @@ impl AppContext {
     pub fn ready(config: Config, client: Client) -> Self {
         Self {
             source: Source::Fixed(Ok(Session { config, client })),
+            told: None,
         }
     }
 
@@ -77,6 +82,7 @@ impl AppContext {
     pub fn gated(message: impl Into<String>) -> Self {
         Self {
             source: Source::Fixed(Err(message.into())),
+            told: None,
         }
     }
 
@@ -94,7 +100,25 @@ impl AppContext {
                 connect: Box::new(connect),
                 built: Mutex::new(None),
             },
+            told: None,
         }
+    }
+
+    /// The agent's instructions described `described` (`None`: they said
+    /// nothing works yet). From then on, a successful reply built from a setup
+    /// that lists differently carries the current list (see
+    /// [`AppContext::setup_note`]).
+    pub fn instructed(mut self, described: Option<Described>) -> Self {
+        self.told = Some(Told::new(described));
+        self
+    }
+
+    /// The note to add to a successful reply built from `session`, when the
+    /// context is [`AppContext::instructed`] and the agent hasn't been told
+    /// about this setup yet. Once given, it isn't given again for the same
+    /// setup. At most one Jira call, for the projects' names.
+    pub fn setup_note(&self, session: &Session) -> Option<String> {
+        self.told.as_ref()?.note(session)
     }
 
     /// The session for one tool call, or the text every tool must reply with

@@ -67,3 +67,38 @@ fn test_startup_instructions_without_a_setup_send_nothing() {
     let text = startup_instructions(Ok(dir.paths()));
     assert!(text.contains(crate::tools::gate::NOT_SET_UP), "{text}");
 }
+
+/// What `serve` tells its context the instructions described: nothing when
+/// they say it isn't set up.
+#[test]
+fn test_startup_without_a_setup_described_nothing() {
+    let dir = TestDir::new("startup-described-empty");
+    let (text, described) = startup(Ok(dir.paths()));
+    assert!(text.contains(crate::tools::gate::NOT_SET_UP), "{text}");
+    assert_eq!(described, None);
+    assert_eq!(text, startup_instructions(Ok(dir.paths())));
+}
+
+/// The setup the instructions listed, from the same read. The site refuses
+/// connections, so the names fall back to keys at once.
+#[test]
+fn test_startup_with_a_setup_described_it() {
+    let site = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", listener.local_addr().unwrap())
+    };
+    let dir = TestDir::new("startup-described");
+    let paths = dir.paths();
+    let config = Config {
+        site,
+        email: "you@acme.com".into(),
+        default_project: "OPS".into(),
+        projects: vec!["ENG".into(), "OPS".into()],
+    };
+    config.save(&paths).unwrap();
+    secret::write(&paths, "t").unwrap();
+
+    let (text, described) = startup(Ok(paths));
+    assert!(text.contains("- ENG\n- OPS (default)\n"), "{text}");
+    assert_eq!(described, Some(Described::of(&config)));
+}

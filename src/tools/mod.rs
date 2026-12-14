@@ -36,7 +36,7 @@ use crate::jira::{Error, ErrorKind};
 use crate::server::{AppContext, Session};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use sml_mcps::{CallToolResult, Server};
+use sml_mcps::{CallToolResult, Content, Server};
 
 /// Every tool this server advertises, in the order [`register_all`] adds them.
 pub const TOOL_NAMES: [&str; 7] = [
@@ -122,6 +122,10 @@ pub(crate) type Outcome = Result<String, Failure>;
 /// Gate, parse `args` as `A`, then `work`. The gate comes first (and reads
 /// the setup from disk afresh, see [`AppContext::session`]), so a tool that
 /// isn't set up sends nothing whatever it was given.
+///
+/// A successful reply built from a setup the agent's instructions don't
+/// describe carries [`AppContext::setup_note`] as a second text block, so
+/// the reply's own text (JSON with `raw`) is unchanged.
 pub(crate) fn run<A: DeserializeOwned>(
     tool: &str,
     args: Value,
@@ -134,7 +138,10 @@ pub(crate) fn run<A: DeserializeOwned>(
     };
     let outcome = args::parse::<A>(tool, args).and_then(|args| work(&session, args));
     match outcome {
-        Ok(text) => CallToolResult::text(text),
+        Ok(text) => match context.setup_note(&session) {
+            Some(note) => CallToolResult::content([Content::text(text), Content::text(note)]),
+            None => CallToolResult::text(text),
+        },
         Err(failure) => failure.into_result(),
     }
 }
