@@ -4,9 +4,7 @@
 //!
 //! `cargo test --test live census -- --ignored --nocapture`
 
-use crate::support::{Live, PREFIX};
-use sovran_jira::jira::Request;
-use sovran_jira::jira::issues::SearchPage;
+use crate::support::{Live, PREFIX, search_all};
 
 /// The JQL that finds every issue any run of the suite wrote.
 pub fn prefix_jql(project: &str) -> String {
@@ -21,30 +19,12 @@ fn census() {
         return;
     };
     let jql = prefix_jql(&live.project);
-    let mut keys = Vec::new();
-    let mut token: Option<String> = None;
-    loop {
-        let mut request = Request::get("/rest/api/3/search/jql")
-            .query("jql", jql.as_str())
-            .query("maxResults", "100")
-            .query("fields", "summary");
-        if let Some(token) = &token {
-            request = request.query("nextPageToken", token.as_str());
-        }
-        let page: SearchPage = live
-            .client
-            .json("counting the suite's issues", &request)
-            .unwrap_or_else(|err| panic!("{err}"));
-        keys.extend(
-            page.issues
-                .iter()
-                .filter_map(|issue| issue["key"].as_str().map(str::to_string)),
-        );
-        if !page.has_more() {
-            break;
-        }
-        token = page.next_page_token.clone();
-    }
+    let issues = search_all(&live.client, "counting the suite's issues", &jql, "summary")
+        .unwrap_or_else(|err| panic!("{err}"));
+    let keys: Vec<&str> = issues
+        .iter()
+        .filter_map(|issue| issue["key"].as_str())
+        .collect();
     println!("census: {} issue(s) match {jql}", keys.len());
     if !keys.is_empty() {
         println!("census: {}", keys.join(", "));

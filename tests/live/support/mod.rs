@@ -4,11 +4,15 @@
 
 mod cleanup;
 mod env;
+mod recover;
+#[cfg(test)]
+mod recover_tests;
 #[cfg(test)]
 mod tests;
 
 pub use cleanup::Cleanup;
 pub use env::Env;
+pub use recover::{find_created, matching_keys, record_created, run_jql, search_all};
 
 use serde_json::Value;
 use sml_mcps::{CallToolResult, Content};
@@ -45,7 +49,8 @@ pub struct Live {
     pub project: String,
     pub client: Client,
     pub context: AppContext,
-    /// Declared last so it drops after the rest; it holds its own client.
+    /// Declared after `client` and `context` so it drops after them; it
+    /// holds its own client.
     pub cleanup: Cleanup,
     email: String,
     test: String,
@@ -104,17 +109,39 @@ impl Live {
 
     /// `jira_create` with `args`, recording the new key for cleanup before
     /// anything is asserted. Returns the key and the reply.
+    ///
+    /// A reply that names no key may still have made an issue (a read-back
+    /// failed after the POST, or the POST's response was lost), so the test
+    /// fails only after [`Live::recover`] has looked for it.
     #[track_caller]
     pub fn create(&self, args: Value) -> (String, String) {
+        let summary = args["summary"].as_str().map(str::to_string);
         let result = self.call("jira_create", args);
         let reply = text(&result);
-        let key = created_key(&reply);
-        if let Some(key) = &key {
+        let Some(key) = record_created(&self.cleanup, "jira_create", &reply) else {
+            match summary {
+                Some(summary) => self.recover(&summary, &reply),
+                None => panic!("no issue key in jira_create's reply: {reply}"),
+            }
+        };
+        assert!(!result.is_error, "jira_create failed: {reply}");
+        (key, reply)
+    }
+
+    /// A `jira_create` sent `summary` and its `reply` named no key. Poll for
+    /// issues with exactly that summary (see [`find_created`]), record every
+    /// one for cleanup, then fail the test.
+    #[track_caller]
+    pub fn recover(&self, summary: &str, reply: &str) -> ! {
+        let why = format!("jira_create's reply named no key: {reply}");
+        let keys = find_created(&self.client, &self.project, summary, SEARCH_DEADLINE, &why);
+        for key in &keys {
             self.cleanup.record(key);
         }
-        assert!(!result.is_error, "jira_create failed: {reply}");
-        let key = key.unwrap_or_else(|| panic!("no issue key in jira_create's reply: {reply}"));
-        (key, reply)
+        panic!(
+            "jira_create's reply named no key, but it made {} (recorded for cleanup): {reply}",
+            keys.join(", ")
+        );
     }
 
     /// `GET /rest/api/3/issue/{key}?fields=<fields>`, as Jira sent it.
