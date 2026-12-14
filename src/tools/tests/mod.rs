@@ -11,6 +11,7 @@ mod edit;
 mod errors;
 mod gate;
 mod link;
+mod link_observed;
 mod link_readback;
 mod numeric_ids;
 mod reload;
