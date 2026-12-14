@@ -210,6 +210,52 @@ fn test_initialize_and_tools_list_over_the_protocol() {
     assert!(call.get("isError").is_none_or(|e| e == false), "{call}");
 }
 
+/// Only configured projects' keys and the site's browse URLs become smart
+/// links (review R-03), so the schema the agent reads must not promise every
+/// bare key.
+#[test]
+fn test_markdown_fields_say_which_keys_become_smart_links() {
+    let mut context = AppContext::not_set_up();
+    let replies = drive(
+        "x",
+        &mut context,
+        session_messages(json!({"name": "jira_view", "arguments": {"key": "ENG-1"}})),
+    );
+    let tools = &reply(&replies, 2)["result"]["tools"];
+    let tool = |name: &str| {
+        tools
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+            .clone()
+    };
+    let links = "Issue keys of the configured projects, and full browse URLs on the Jira site, \
+                 become smart links.";
+    let fields = [
+        ("jira_comment", "body", "The comment, in markdown."),
+        ("jira_create", "description", "The body, in markdown."),
+        (
+            "jira_edit",
+            "description",
+            "The new body, in markdown; replaces the whole description. An empty string \
+             clears it.",
+        ),
+    ];
+    for (name, field, what) in fields {
+        let description = &tool(name)["inputSchema"]["properties"][field]["description"];
+        assert_eq!(*description, format!("{what} {links}"), "{name}.{field}");
+    }
+    assert_eq!(
+        tool("jira_comment")["description"],
+        "Add a comment to a Jira issue. The body is markdown; issue keys of the configured \
+         projects, and full browse URLs on the Jira site, become smart links."
+    );
+    let all = tools.to_string().to_lowercase();
+    assert!(!all.contains("bare issue keys"), "{all}");
+}
+
 #[test]
 fn test_schema_violations_are_error_results_over_the_protocol() {
     let fake = FakeJira::new();
