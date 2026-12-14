@@ -171,3 +171,37 @@ fn test_failures_and_warnings_together_are_both_counted() {
         checked.out
     );
 }
+
+#[test]
+fn test_a_captcha_lockout_fails_with_the_browser_fix_not_install() {
+    let dir = TestDir::new("health-locked");
+    let paths = installed(&dir);
+    let fake = FakeJira::new();
+    fake.on(Method::Get, "/rest/api/3/myself").respond(
+        crate::jira::Response::json(403, &json!({}))
+            .header("X-Seraph-LoginReason", "AUTHENTICATION_DENIED"),
+    );
+    let checked = run_check(&paths, &fake);
+    assert_eq!(checked.summary, summary(1, 0));
+    assert!(
+        checked
+            .out
+            .contains("FAIL  signed in: Jira has locked sign-in for this account behind a CAPTCHA"),
+        "{}",
+        checked.out
+    );
+    assert!(
+        checked
+            .out
+            .contains(&format!("Sign in to {} once in a browser", config().site)),
+        "{}",
+        checked.out
+    );
+    assert!(
+        !checked.out.contains("sovran_jira install"),
+        "{}",
+        checked.out
+    );
+    assert!(checked.out.contains("skip  projects"), "{}", checked.out);
+    assert_eq!(fake.requests().len(), 1);
+}

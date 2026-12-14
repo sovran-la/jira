@@ -56,19 +56,9 @@ fn test_a_401_with_the_reason_is_still_unauthorized() {
 }
 
 #[test]
-fn test_a_captcha_lockout_is_unauthorized() {
-    let fake = FakeJira::new();
-    reply_with_reason(&fake, 403, json!({}), "AUTHENTICATION_DENIED");
-    assert_eq!(read_issue(&fake).unwrap_err().kind, ErrorKind::Unauthorized);
-}
-
-#[test]
 fn test_any_failing_reason_in_a_list_any_case_counts() {
-    for reason in [
-        "authenticated_failed",
-        "OK, AUTHENTICATED_FAILED",
-        " AUTHENTICATION_DENIED ",
-    ] {
+    // The CAPTCHA lockout's own cases are in `lockout_tests`.
+    for reason in ["authenticated_failed", "OK, AUTHENTICATED_FAILED"] {
         let fake = FakeJira::new();
         reply_with_reason(&fake, 200, json!({}), reason);
         assert_eq!(

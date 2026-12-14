@@ -26,7 +26,8 @@ pub struct Account {
 /// previous install; Enter keeps them, and they are still checked.
 ///
 /// A token Jira rejected, or one that signed in as the wrong person, is not
-/// offered again: Enter-to-keep would only repeat the same answer.
+/// offered again: Enter-to-keep would only repeat the same answer. A CAPTCHA
+/// lockout stops setup at once (see [`sign_in_locked`]).
 pub fn ask(
     prompt: &mut Prompt<'_>,
     site: &str,
@@ -96,6 +97,9 @@ fn sign_in(
                     ))?;
                 }
             }
+            Err(err) if err.kind == ErrorKind::SignInLocked => {
+                return Err(Stop::Failed(sign_in_locked(site)));
+            }
             Err(err) => {
                 return Err(Stop::Failed(format!("Couldn't sign in to {site}: {err}.")));
             }
@@ -105,6 +109,16 @@ fn sign_in(
         "Jira rejected the email and API token {MAX_TRIES} times. Check that the token \
          was made while signed in as that email, then run sovran_jira install again."
     )))
+}
+
+/// Why setup stops on a CAPTCHA lockout: another try is another failed
+/// sign-in against a locked account, and the fix is in the browser.
+pub fn sign_in_locked(site: &str) -> String {
+    format!(
+        "Jira has locked sign-in for this account behind a CAPTCHA after too many failed \
+         attempts. Sign in to {site} once in a browser to clear it, then run sovran_jira \
+         install again."
+    )
 }
 
 /// The token page and the three notes, with the site named.

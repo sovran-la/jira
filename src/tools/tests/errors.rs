@@ -4,13 +4,15 @@
 
 use super::{call, err, ok, ready, valid_args};
 use crate::jira::fake::FakeJira;
-use crate::jira::{FORBIDDEN, Method, Response, TOKEN_REJECTED, TransportError};
+use crate::jira::{
+    FORBIDDEN, MAYBE_APPLIED_ANONYMOUSLY, Method, Response, TOKEN_REJECTED, TransportError,
+};
 use crate::tools::TOOL_NAMES;
 use serde_json::json;
 
 /// The first request each tool sends with [`valid_args`], and the action its
 /// error is prefixed with.
-fn first_call(name: &str) -> (Method, &'static str, &'static str) {
+pub(super) fn first_call(name: &str) -> (Method, &'static str, &'static str) {
     match name {
         "jira_search" => (Method::Get, "/rest/api/3/search/jql", "searching issues"),
         "jira_view" => (Method::Get, "/rest/api/3/issue/ENG-1", "reading ENG-1"),
@@ -57,20 +59,26 @@ fn test_401_is_the_rerun_install_reply_not_an_error() {
 
 /// Jira Cloud serves a wrong token as an anonymous user: a 404 or an empty
 /// 200 marked `X-Seraph-LoginReason: AUTHENTICATED_FAILED` (seen live). Every
-/// tool must give the rerun reply, not "doesn't exist" or "no issues".
+/// tool must give the rerun reply, not "doesn't exist" or "no issues". A 200
+/// to a tool whose first call is a write also says the write may have landed.
 #[test]
 fn test_a_failed_login_answered_as_anonymous_is_the_rerun_reply() {
     for status in [200, 404] {
         for name in TOOL_NAMES {
             let fake = FakeJira::new();
-            let (method, path, _) = first_call(name);
+            let (method, path, action) = first_call(name);
             fake.on(method, path).respond(
                 Response::json(status, &json!({"issues": [], "isLast": true}))
                     .header("X-Seraph-LoginReason", "AUTHENTICATED_FAILED"),
             );
+            let expected = if status == 200 && method != Method::Get {
+                format!("{action}: {TOKEN_REJECTED} {MAYBE_APPLIED_ANONYMOUSLY}")
+            } else {
+                TOKEN_REJECTED.to_string()
+            };
             assert_eq!(
                 ok(call(name, valid_args(name), &ready(&fake))),
-                TOKEN_REJECTED,
+                expected,
                 "{name} {status}"
             );
             assert_eq!(fake.requests().len(), 1, "{name} {status}");

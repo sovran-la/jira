@@ -2,14 +2,14 @@ use super::*;
 use crate::jira::TransportError;
 use crate::setup::account::{self, Account, MAX_TRIES, TOKEN_PAGE};
 
-struct Asked {
-    result: Result<Account, Stop>,
-    out: String,
+pub(super) struct Asked {
+    pub(super) result: Result<Account, Stop>,
+    pub(super) out: String,
     /// The credentials each `/myself` client was built with.
-    credentials: Vec<Option<Credentials>>,
+    pub(super) credentials: Vec<Option<Credentials>>,
 }
 
-fn ask(
+pub(super) fn ask(
     fake: &FakeJira,
     lines: &str,
     tokens: &[&str],
@@ -32,7 +32,7 @@ fn ask(
     }
 }
 
-fn creds(email: &str, token: &str) -> Option<Credentials> {
+pub(super) fn creds(email: &str, token: &str) -> Option<Credentials> {
     Some(Credentials {
         email: email.into(),
         token: token.into(),

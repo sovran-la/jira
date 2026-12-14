@@ -16,6 +16,7 @@ mod link_readback;
 mod numeric_ids;
 mod reload;
 mod search;
+mod sign_in;
 mod summary;
 mod transition;
 mod view;

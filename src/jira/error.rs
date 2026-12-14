@@ -12,6 +12,18 @@ use std::time::Duration;
 pub const TOKEN_REJECTED: &str = "Jira rejected the saved API token, or it has expired. \
 Ask the user to run sovran_jira install in a terminal to replace it, then try again.";
 
+/// What a CAPTCHA lockout (`AUTHENTICATION_DENIED`) means to the user. The
+/// token may be fine; another try with it only fails again. Returned like
+/// [`TOKEN_REJECTED`]: an instruction to relay.
+pub const SIGN_IN_LOCKED: &str = "Jira has locked sign-in for this account behind a CAPTCHA \
+after too many failed attempts; the saved API token may still be fine. Ask the user to sign in \
+to their Jira site once in a browser to clear the CAPTCHA, then try again.";
+
+/// Added to the sign-in reply when Jira answered a write with success while
+/// signed out: it ran the write as the anonymous user, so it may have landed.
+pub const MAYBE_APPLIED_ANONYMOUSLY: &str = "Jira may have applied this change anyway, as an \
+anonymous user. Ask the user to check the issue in Jira before trying again.";
+
 /// What a 403 means to the user.
 pub const FORBIDDEN: &str = "the account lacks permission for that issue or project";
 
@@ -29,6 +41,14 @@ pub enum ErrorKind {
     Unreachable(TransportError),
     /// 401: the email and token don't match, or the token has expired.
     Unauthorized,
+    /// The credentials weren't tried: Jira wants a CAPTCHA solved first, after
+    /// too many failed sign-ins (`X-Seraph-LoginReason: AUTHENTICATION_DENIED`).
+    SignInLocked,
+    /// A write (not a GET) Jira answered with a 2xx while marking the sign-in
+    /// as failed: it ran as the anonymous user and may have taken effect.
+    /// `sign_in_locked` says which failure: [`Self::SignInLocked`]'s, or else
+    /// [`Self::Unauthorized`]'s.
+    AppliedAnonymously { sign_in_locked: bool },
     /// 403. Jira's own `errorMessages`, if it sent any, are kept.
     Forbidden { error_messages: Vec<String> },
     /// 404. Jira's own `errorMessages`, if it sent any, are kept.
@@ -125,6 +145,15 @@ impl fmt::Display for ErrorKind {
         match self {
             Self::Unreachable(err) => write!(f, "couldn't reach Jira ({err})"),
             Self::Unauthorized => f.write_str(TOKEN_REJECTED),
+            Self::SignInLocked => f.write_str(SIGN_IN_LOCKED),
+            Self::AppliedAnonymously { sign_in_locked } => {
+                let refused = if *sign_in_locked {
+                    SIGN_IN_LOCKED
+                } else {
+                    TOKEN_REJECTED
+                };
+                write!(f, "{refused} {MAYBE_APPLIED_ANONYMOUSLY}")
+            }
             Self::Forbidden { error_messages } => match joined(error_messages, &none) {
                 Some(said) => write!(f, "{FORBIDDEN} (Jira said: {said})"),
                 None => f.write_str(FORBIDDEN),
