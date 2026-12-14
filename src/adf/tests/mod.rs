@@ -4,6 +4,9 @@
 
 mod card_forms;
 mod card_neighbours;
+mod emphasis;
+mod emphasis_fuzz;
+mod emphasis_sweep;
 mod fixed_point;
 mod fixtures;
 mod from_adf;

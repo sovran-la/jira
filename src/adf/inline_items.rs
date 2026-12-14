@@ -19,12 +19,56 @@ pub(super) struct Marks {
     pub(super) strike: bool,
 }
 
+impl Marks {
+    pub(super) const ALL: Marks = Marks {
+        strong: true,
+        em: true,
+        strike: true,
+    };
+
+    pub(super) fn has(self, mark: Mark) -> bool {
+        match mark {
+            Mark::Strong => self.strong,
+            Mark::Em => self.em,
+            Mark::Strike => self.strike,
+        }
+    }
+
+    pub(super) fn set(&mut self, mark: Mark) {
+        match mark {
+            Mark::Strong => self.strong = true,
+            Mark::Em => self.em = true,
+            Mark::Strike => self.strike = true,
+        }
+    }
+
+    /// The marks of `self` that `other` does not have.
+    pub(super) fn without(self, other: Marks) -> Marks {
+        Marks {
+            strong: self.strong && !other.strong,
+            em: self.em && !other.em,
+            strike: self.strike && !other.strike,
+        }
+    }
+}
+
+/// One of the [`Marks`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mark {
+    Strong,
+    Em,
+    Strike,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Item {
     Text {
         text: String,
         marks: Marks,
         link: Option<String>,
+        /// Where the text node sits: its index in the rendered nodes, then
+        /// in each `content` below. `None` for text the renderer adds.
+        origin: Option<Vec<usize>>,
     },
     Code {
         text: String,
@@ -53,8 +97,9 @@ impl Item {
     }
 }
 
-pub(super) fn flatten(nodes: &[Value], items: &mut Vec<Item>, depth: usize) {
-    if depth > MAX_DEPTH {
+/// Flattens `nodes`, found at `path` (empty for the top level).
+pub(super) fn flatten(nodes: &[Value], items: &mut Vec<Item>, path: &mut Vec<usize>) {
+    if path.len() > MAX_DEPTH {
         return;
     }
     let mut previous_media = false;
@@ -65,8 +110,9 @@ pub(super) fn flatten(nodes: &[Value], items: &mut Vec<Item>, depth: usize) {
             items.push(Item::Raw(" ".to_string()));
         }
         previous_media = is_media;
+        path.push(i);
         match kind {
-            "text" => text(node, items),
+            "text" => text(node, items, path),
             "hardBreak" => items.push(Item::Break),
             "mention" => {
                 let name = attr_str(node, "text")
@@ -99,19 +145,21 @@ pub(super) fn flatten(nodes: &[Value], items: &mut Vec<Item>, depth: usize) {
                     text: " ".to_string(),
                     marks: Marks::default(),
                     link: None,
+                    origin: None,
                 });
-                flatten(children(node), items, depth + 1);
+                flatten(children(node), items, path);
             }
             _ => match node.get("content").and_then(Value::as_array) {
-                Some(content) => flatten(content, items, depth + 1),
-                None => text(node, items),
+                Some(content) => flatten(content, items, path),
+                None => text(node, items, path),
             },
         }
+        path.pop();
     }
 }
 
 /// A text node (or any node with a `text` string), split on newlines.
-fn text(node: &Value, items: &mut Vec<Item>) {
+fn text(node: &Value, items: &mut Vec<Item>, path: &[usize]) {
     let Some(text) = node.get("text").and_then(Value::as_str) else {
         return;
     };
@@ -148,7 +196,37 @@ fn text(node: &Value, items: &mut Vec<Item>) {
                 text: line.to_string(),
                 marks,
                 link: link.clone(),
+                origin: Some(path.to_vec()),
             });
+        }
+    }
+}
+
+/// Removes `drop` from the marks of the node at `path` (as in
+/// [`Item::Text`]'s `origin`) in `nodes`.
+pub(super) fn unmark(nodes: &mut [Value], path: &[usize], drop: Marks) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    let mut node = nodes.get_mut(*first);
+    for i in rest {
+        node = node
+            .and_then(|n| n.get_mut("content"))
+            .and_then(|c| c.get_mut(*i));
+    }
+    let Some(node) = node.and_then(Value::as_object_mut) else {
+        return;
+    };
+    if let Some(marks) = node.get_mut("marks").and_then(Value::as_array_mut) {
+        marks.retain(|m| match node_type(m) {
+            "strong" => !drop.strong,
+            "em" => !drop.em,
+            "strike" => !drop.strike,
+            _ => true,
+        });
+        // As markdown → ADF writes plain text, so neighbours compare equal.
+        if marks.is_empty() {
+            node.remove("marks");
         }
     }
 }

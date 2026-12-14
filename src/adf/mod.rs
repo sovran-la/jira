@@ -39,10 +39,19 @@
 //! Round trips: every construct in the round-trip corpus and the fixtures
 //! (`tests/round_trip.rs`, `tests/fixtures.rs`) normalises once through
 //! [`markdown_to_adf`] then [`adf_to_markdown`], and is a fixed point after
-//! that. This does not hold for all markdown: emphasis that markdown cannot
-//! reopen once rendered (a delimiter between a word character and
-//! punctuation, as in `a***b***`) can change on the second round. Seeded
-//! random documents are checked for valid ADF only.
+//! that.
+//! - Emphasis is written only in forms that re-parse as the same marks
+//!   (checked by parsing the rendered text). Where no form can express a
+//!   mark, it is dropped rather than written as literal `*` or `_`: bold
+//!   punctuation right after a word character (plain `a`, bold `.`) or
+//!   bold text ending in punctuation before one, and strike closing
+//!   together with bold or italic right before a word character, where
+//!   the strike is kept. So no rendering has stray delimiters, and every
+//!   mark that survives comes back.
+//! - Whitespace-only text inside delimiters (a heading's break, a space
+//!   marked on its own) is moved out of its marks by markdown → ADF, so
+//!   such markdown settles on the second round. Seeded random markdown
+//!   documents are checked for valid ADF only.
 
 mod card_md;
 mod escape;
@@ -51,9 +60,11 @@ mod from_adf;
 mod inline_adf;
 mod inline_items;
 mod inline_md;
+mod inline_writer;
 mod links;
 mod lists_md;
 mod nesting;
+mod reparse;
 mod smart_links;
 mod table_md;
 mod to_adf;
@@ -61,7 +72,12 @@ mod to_adf;
 #[cfg(test)]
 mod tests;
 
+use pulldown_cmark::Options;
 use serde_json::Value;
+
+/// The markdown extensions markdown → ADF parses with, which the renderer's
+/// re-parse check must match.
+const MARKDOWN_OPTIONS: Options = Options::ENABLE_TABLES.union(Options::ENABLE_STRIKETHROUGH);
 
 /// Converts markdown to an ADF document, `{"type": "doc", "version": 1,
 /// "content": [...]}`. `site` is the configured Jira base URL, e.g.
