@@ -9,6 +9,29 @@ To release, set `version` in `Cargo.toml` and add its section here in the same
 pull request, then run the Release workflow (`docs/release/setup.md`). The
 workflow publishes this section as the GitHub release notes.
 
+## 0.1.1
+
+Fixes, and a faster server. Nothing to change in your setup.
+
+- Running `sovran_jira install` while an MCP client already has the server
+  running now reaches the agent too: the next tool reply lists your projects
+  and default, where before the agent kept being told the server wasn't set
+  up until the client restarted.
+- Tool calls reuse their connection to Jira instead of opening a new one each
+  time, so calls after the first are quicker. A new token or site is still
+  picked up on the next call.
+- Bold, italic and strikethrough shown by `jira_view` now survive being edited
+  and written back. Some placements used to come back as stray `**` or `_`
+  with the formatting lost; where markdown has no way to write a mark at all
+  (bold on a lone `.` right after a word), that mark is dropped rather than
+  left as stray symbols.
+- A status lozenge or attachment shown as `[DONE]` or `[attachment: x.png]`
+  and followed by text in parentheses no longer turns into a link when
+  written back.
+- The `jira_create`, `jira_edit` and `jira_comment` descriptions now say which
+  issue keys become links: those of your configured projects, plus full Jira
+  links to any issue.
+
 ## 0.1.0
 
 The first release: a Jira Cloud MCP server, set up with one command.
