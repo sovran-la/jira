@@ -3,7 +3,8 @@ name = "sovran_jira"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Sovran Jira MCP server - Jira Cloud issues for MCP clients, set up with one command"
+# Also the Homebrew formula's desc, which brew style holds to under 80 characters.
+description = "Jira Cloud issues for MCP clients, set up with one command"
 license = "MIT"
 repository = "https://github.com/sovran-la/jira"
 
@@ -52,3 +53,11 @@ rpassword = "7"
 [[test]]
 name = "live"
 path = "tests/live/main.rs"
+
+# The shipped binary. Stripping drops debug symbols nobody installing it reads,
+# and whole-program LTO with one codegen unit trims size further; both only cost
+# release build time, which the release workflow pays once per tag.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

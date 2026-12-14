@@ -1,0 +1,239 @@
+name: Release
+
+# A pushed v<version> tag builds the four prebuilt binaries, attaches them to a
+# GitHub release, and points the Homebrew tap's formula at them. One-time setup
+# (a tap deploy key or a TAP_TOKEN) is in docs/release/setup.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # The oldest macOS the binaries run on. Set explicitly so the C code
+  # aws-lc-sys compiles agrees with rustc, whatever the runner's SDK.
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tag matches Cargo.toml
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          crate=$(cargo metadata --no-deps --format-version 1 --locked |
+            jq -r '.packages[] | select(.name == "sovran_jira") | .version')
+          if [ "${TAG#v}" != "$crate" ]; then
+            echo "::error::Tag $TAG does not match Cargo.toml version $crate"
+            exit 1
+          fi
+          echo "version=$crate" >> "$GITHUB_OUTPUT"
+      # Packages and builds the crate as crates.io would. Never a real publish.
+      - name: cargo publish --dry-run
+        run: cargo publish --dry-run --locked
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            native: true
+          # No Intel macOS runners remain; arm macOS builds x86_64 itself.
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            native: false
+          # The older Ubuntu image sets a lower glibc floor (2.35). Each Linux
+          # target builds natively: aws-lc-sys compiles C for the target, which
+          # a cross build would need a cross C toolchain for.
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            native: true
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+            native: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Smoke test
+        if: matrix.native
+        run: target/${{ matrix.target }}/release/sovran_jira --help
+      - name: Package
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: scripts/package.sh "target/$TARGET/release/sovran_jira" "$VERSION" "$TARGET" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # For scripts/missing_assets.sh. Before the download, which it would clean.
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          count=$(find dist -name '*.tar.gz' | wc -l)
+          if [ "$count" -ne 4 ]; then
+            echo "::error::Expected 4 tarballs, found $count"
+            exit 1
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # A re-run. Published assets are never replaced (no --clobber):
+            # packaging isn't byte-for-byte reproducible, so a rebuilt tarball
+            # would no longer match the checksums users and the tap have.
+            # Only pairs missing altogether are uploaded; see the script.
+            published=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            if ! printf '%s\n' "$published" | scripts/missing_assets.sh dist > missing 2> missing-error; then
+              echo "::error::$(cat missing-error)"
+              exit 1
+            fi
+            if [ -s missing ]; then
+              # Asset names are [0-9A-Za-z._-] only, so xargs splits them safely.
+              xargs gh release upload "$TAG" < missing
+            else
+              echo "Release $TAG already has every asset; nothing uploaded."
+            fi
+          else
+            # Pre-releases leave the tap alone, so their notes don't offer brew.
+            # crates.io publishing is manual and comes later, so no cargo line.
+            case $VERSION in
+              *-*)
+                prerelease=--prerelease
+                notes="A pre-release; Homebrew stays on the latest stable release. Download the tarball for your platform, put \`sovran_jira\` on your PATH, and run \`sovran_jira install\`."
+                ;;
+              *)
+                prerelease=
+                notes="Install with Homebrew: \`brew install sovran-la/tap/sovran_jira\`. Then run \`sovran_jira install\`."
+                ;;
+            esac
+            gh release create "$TAG" dist/* --verify-tag --title "sovran_jira $VERSION" \
+              --notes "$notes" ${prerelease:+"$prerelease"}
+          fi
+
+  tap:
+    name: Homebrew tap
+    needs: [verify, release]
+    # Pre-releases (v1.2.3-rc.1) get a GitHub release but leave the tap alone.
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    # Reads the release's checksums; the tap has its own credential.
+    permissions:
+      contents: read
+    # One tap update at a time across all tags, so two releases can't race.
+    concurrency:
+      group: homebrew-tap
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      # Either a deploy key (SSH) or a fine-grained token (HTTPS) can write to
+      # the tap; the deploy key wins when both are set. `if:` can't read
+      # secrets, so the choice comes out as a step output.
+      - name: Choose tap credentials
+        id: auth
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          if ! method=$(scripts/tap_auth.sh 2> auth-error); then
+            echo "::error::$(cat auth-error)"
+            exit 1
+          fi
+          echo "Updating the tap over $method."
+          echo "method=$method" >> "$GITHUB_OUTPUT"
+      - name: Check out the tap (deploy key)
+        if: steps.auth.outputs.method == 'ssh'
+        uses: actions/checkout@v4
+        with:
+          repository: sovran-la/homebrew-tap
+          ref: main
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: tap
+      # checkout keeps the token in the clone's git config, so the push below
+      # authenticates with it; Actions masks it in the log.
+      - name: Check out the tap (token)
+        if: steps.auth.outputs.method == 'token'
+        uses: actions/checkout@v4
+        with:
+          repository: sovran-la/homebrew-tap
+          ref: main
+          token: ${{ secrets.TAP_TOKEN }}
+          path: tap
+      - name: Write the formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          # Never downgrade: an older tag's run, or a re-run after a newer
+          # release, leaves the formula as it is. The same version is
+          # rewritten, which commits nothing unless the published sums changed.
+          decision=$(scripts/tap_should_update.sh "$VERSION" tap/Formula/sovran_jira.rb)
+          if [ "$decision" = skip ]; then
+            echo "::notice::Tap formula left as it is: $VERSION is older than the version it installs."
+            exit 0
+          fi
+          # The checksums of the assets actually published, not this run's
+          # build, so the formula always matches what users download.
+          gh release download "$TAG" -p '*.sha256' -D dist
+          mkdir -p tap/Formula
+          scripts/formula.sh --version "$VERSION" --dist dist > tap/Formula/sovran_jira.rb
+          ruby -c tap/Formula/sovran_jira.rb
+      - name: Commit and push
+        working-directory: tap
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          git add Formula/sovran_jira.rb
+          if git diff --cached --quiet; then
+            echo "Formula already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "sovran_jira $VERSION"
+          git push origin HEAD:main
