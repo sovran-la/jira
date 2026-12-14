@@ -3,6 +3,7 @@
 
 mod account_tests;
 mod hooks_tests;
+mod lockout_tests;
 mod projects_lookup_tests;
 mod projects_tests;
 mod prompt_tests;

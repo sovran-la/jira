@@ -4,8 +4,10 @@
 //! Every tool runs through [`run`]: the gate first (no request when nothing is
 //! set up), then its arguments, then its work. A tool's work returns the text
 //! to show or a [`Failure`], and [`Failure::into_result`] is the one place
-//! errors become results: a 401 is the non-error "rerun install" reply, and
-//! everything else is an `isError` result prefixed with what was attempted.
+//! errors become results: a failed sign-in (a 401, a CAPTCHA lockout, or a
+//! write Jira may have run anonymously) is a non-error instruction to relay,
+//! and everything else is an `isError` result prefixed with what was
+//! attempted.
 
 mod args;
 mod comment;
@@ -30,7 +32,7 @@ pub use transition::TransitionTool;
 pub use view::ViewTool;
 
 use crate::jira::resolve::ResolveError;
-use crate::jira::{Error, ErrorKind, TOKEN_REJECTED};
+use crate::jira::{Error, ErrorKind};
 use crate::server::{AppContext, Session};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -91,14 +93,23 @@ impl From<String> for Failure {
 }
 
 impl Failure {
-    /// A 401 is [`TOKEN_REJECTED`], not marked as an error, like the gate.
-    /// Everything else is an error result.
+    /// A failed sign-in is an instruction to relay, not marked as an error,
+    /// like the gate: a 401 is [`crate::jira::TOKEN_REJECTED`] and a CAPTCHA
+    /// lockout [`crate::jira::SIGN_IN_LOCKED`], as they stand. A write Jira
+    /// may have run anonymously keeps its action, so the reply names what to
+    /// check. Everything else is an error result.
     pub(crate) fn into_result(self) -> CallToolResult {
         match self {
             Self::Jira(Error {
-                kind: ErrorKind::Unauthorized,
+                kind: kind @ (ErrorKind::Unauthorized | ErrorKind::SignInLocked),
                 ..
-            }) => CallToolResult::text(TOKEN_REJECTED),
+            }) => CallToolResult::text(kind.to_string()),
+            Self::Jira(
+                err @ Error {
+                    kind: ErrorKind::AppliedAnonymously { .. },
+                    ..
+                },
+            ) => CallToolResult::text(err.to_string()),
             Self::Jira(err) => CallToolResult::error(err.to_string()),
             Self::Message(message) => CallToolResult::error(message),
         }

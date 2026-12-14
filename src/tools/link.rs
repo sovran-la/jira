@@ -153,8 +153,10 @@ fn read_links(
 /// the POST). One reading as asked, or a symmetric phrase, confirms it; one
 /// reading the other way is reported as backwards, whatever was already
 /// there. With no new entry, a link already reading as asked before the POST
-/// means Jira kept the existing one and added nothing, and says so;
-/// otherwise nothing shows. Entries without an ID can't be told old from new
+/// means Jira kept the existing one and added nothing, and says so. That is
+/// what Jira Cloud does with a repeated link in either phrasing (a 201, the
+/// same single entry and ID; pinned by `tests/live/links.rs`). Otherwise
+/// nothing shows. Entries without an ID can't be told old from new
 /// and are ignored.
 ///
 /// What this proves: the POST mapping ([`resolve::link_ends`]) agrees with

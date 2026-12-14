@@ -47,6 +47,13 @@ pulldown-cmark = { version = "0.13", default-features = false }
 # which is already in the tree.
 rpassword = "7"
 
+# The opt-in live suite against a real Jira Cloud project (docs/live-tests.md).
+# Its own target so it can be run alone: `cargo test --test live`. Without the
+# SOVRAN_JIRA_LIVE_* variables every test in it skips.
+[[test]]
+name = "live"
+path = "tests/live/main.rs"
+
 # The shipped binary. Stripping drops debug symbols nobody installing it reads,
 # and whole-program LTO with one codegen unit trims size further; both only cost
 # release build time, which the release workflow pays once per tag.

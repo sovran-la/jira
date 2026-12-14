@@ -145,16 +145,15 @@ pub struct LinkEnds<'a> {
 /// link's `outwardIssue` and `from` its `inwardIssue`; for "`from` is
 /// blocked by `to`" (inward), the reverse.
 ///
-/// This is reasoned from Jira's docs, which is exactly how `acli` got it
-/// backwards. It must be pinned by the live suite against a real Jira before
-/// a release.
+/// This is the mapping `acli` gets backwards, so it is pinned against real
+/// Jira Cloud by the live suite (`tests/live/links.rs`): after "X blocks Y",
+/// X lists the link with `outwardIssue` Y and Y lists the same link ID with
+/// `inwardIssue` X, in both phrasings.
 ///
-/// `jira_link` reads the new link back through [`reading`], which comes from
-/// the same reasoning about Jira's link shapes. So the read-back catches a
-/// wrong create mapping here (the POST disagreeing with how the entry
-/// reads), but not a wrong model of the GET shape: if both were wrong, they
-/// would flip together and the read-back would pass on a backwards link.
-/// Only the live suite proves that model.
+/// `jira_link` reads the new link back through [`reading`]. That read-back
+/// catches a wrong create mapping here (the POST disagreeing with how the
+/// entry reads), but not a wrong model of the GET shape: if both were wrong
+/// they would flip together. The live suite is what proves the model.
 pub fn link_ends<'a>(direction: Direction, from: &'a str, to: &'a str) -> LinkEnds<'a> {
     match direction {
         Direction::Outward => LinkEnds {

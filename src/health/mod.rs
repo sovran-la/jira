@@ -154,6 +154,12 @@ pub fn check(out: &mut impl Write, paths: &Paths, connect: &Connect<'_>) -> io::
                 ErrorKind::Unauthorized => "signed in: Jira rejected the saved email and API \
                     token, or the token has expired; run `sovran_jira install` to replace it"
                     .to_string(),
+                ErrorKind::SignInLocked => format!(
+                    "signed in: Jira has locked sign-in for this account behind a CAPTCHA \
+                     after too many failed attempts; the token may still be fine. Sign in to \
+                     {} once in a browser to clear it, then run `sovran_jira health` again",
+                    config.site
+                ),
                 _ => format!("signed in: {err}"),
             };
             report.line(Status::Fail, text)?;
