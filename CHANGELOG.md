@@ -5,9 +5,10 @@ fixes increment the last component; breaking changes increment the middle one
 and reset the last to zero. A change counts as breaking by its effect on
 existing users and their configs, not by its intent.
 
-To release, set `version` in `Cargo.toml` and add its section here in the same
-pull request, then run the Release workflow (`docs/release/setup.md`). The
-workflow publishes this section as the GitHub release notes.
+To release, set `version` in `Cargo.toml` (and the version pinned in
+`src/lib.rs`'s test) and add its section here in the same pull request, then
+run the Release workflow (`docs/release/setup.md`). The workflow publishes
+this section as the GitHub release notes.
 
 ## 0.1.1
 
@@ -22,9 +23,9 @@ Fixes, and a faster server. Nothing to change in your setup.
   picked up on the next call.
 - Bold, italic and strikethrough shown by `jira_view` now survive being edited
   and written back. Some placements used to come back as stray `**` or `_`
-  with the formatting lost; where markdown has no way to write a mark at all
-  (bold on a lone `.` right after a word), that mark is dropped rather than
-  left as stray symbols.
+  with the formatting lost. Where the converter finds no way to write a mark
+  that reads back the same (bold on a lone `.` right after a word, for
+  example), it leaves that mark off rather than showing stray symbols.
 - A status lozenge or attachment shown as `[DONE]` or `[attachment: x.png]`
   and followed by text in parentheses no longer turns into a link when
   written back.
