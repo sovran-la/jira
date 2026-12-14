@@ -95,16 +95,13 @@ impl Writer {
             self.items(items);
             return self.close_to(Marks::default());
         };
-        if let [Item::Text { text, marks, .. }] = items {
-            if *marks == Marks::default() && text == href && escape::autolinkable(href) {
-                self.out.push_str(&format!("<{href}>"));
-                return;
-            }
+        // Plain text equal to the href, even split across nodes, is an
+        // autolink: `[url](url)` would come back as a card.
+        if plain_text(items).is_some_and(|text| text == href) && escape::autolinkable(href) {
+            self.out.push_str(&format!("<{href}>"));
+            return;
         }
-        // `!` right before `[` would make the link an image.
-        if self.out.ends_with('!') {
-            self.out.insert(self.out.len() - 1, '\\');
-        }
+        self.guard_bang();
         self.out.push('[');
         self.items(items);
         self.close_to(Marks::default());
@@ -170,9 +167,20 @@ impl Writer {
             }
             Item::Raw(markdown) => {
                 self.flush_pending(false);
+                if markdown.starts_with('[') {
+                    self.guard_bang();
+                }
                 self.out.push_str(markdown);
             }
             Item::Text { .. } => {}
+        }
+    }
+
+    /// Escapes a `!` just written, which right before `[` would make a link
+    /// an image.
+    fn guard_bang(&mut self) {
+        if self.out.ends_with('!') {
+            self.out.insert(self.out.len() - 1, '\\');
         }
     }
 
@@ -219,6 +227,17 @@ impl Writer {
         }
         self.out.push_str(&pending);
     }
+}
+
+/// The joined text of `items` when every one is unmarked text.
+fn plain_text(items: &[Item]) -> Option<String> {
+    items
+        .iter()
+        .map(|item| match item {
+            Item::Text { text, marks, .. } if *marks == Marks::default() => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 impl Marks {

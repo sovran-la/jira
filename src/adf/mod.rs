@@ -12,8 +12,10 @@
 //!
 //! Choices where markdown and ADF do not line up:
 //! - A markdown link keeps its link mark even when its URL is a browse URL on
-//!   the site (autolinks included): the author chose that text. Only bare
-//!   keys and bare browse URLs in text become `inlineCard`s.
+//!   the site (autolinks included): the author chose that text. Bare keys
+//!   and bare browse URLs in text become `inlineCard`s, and so does one
+//!   link shape: an inline link whose whole text is its own destination, a
+//!   browse URL on the site, as in `[url](url)`.
 //! - Browse URLs on the site are recognised over http or https and any host
 //!   case, and are rewritten onto the configured site; query and fragment
 //!   are kept. A browse URL on another host stays text.
@@ -25,27 +27,31 @@
 //!   blocks. A heading there becomes a bold paragraph, a nested quote is
 //!   unwrapped into its parent, a rule is dropped, and a table becomes one
 //!   paragraph per row (cells joined by ` | `, header row bold).
-//! - A card whose URL is exactly `https://<any host>/browse/KEY` renders as
-//!   the bare key; any other card renders as its URL.
-//!
-//! - A card renders as its bare key only where that re-parses as a key next
-//!   to its neighbouring text; otherwise as its URL (`<url>**x**`).
+//! - A card renders in the plainest form that re-parses as the same card
+//!   next to its neighbours: the bare key when its URL is exactly
+//!   `http(s)://<any host>/browse/KEY` and the key stands alone (`ENG-7.`),
+//!   else the bare URL (`url**x**`), else, when a word character or other
+//!   text would run into it or the URL ends in punctuation a bare URL
+//!   leaves out (`)`, `.`), `[url](url)` for a browse URL on any host,
+//!   `<url>` for any other autolinkable URL, else `[url](url)`
+//!   (`[url](url)x`).
 //!
 //! Round trips: every construct in the round-trip corpus and the fixtures
 //! (`tests/round_trip.rs`, `tests/fixtures.rs`) normalises once through
 //! [`markdown_to_adf`] then [`adf_to_markdown`], and is a fixed point after
 //! that. This does not hold for all markdown: emphasis that markdown cannot
 //! reopen once rendered (a delimiter between a word character and
-//! punctuation, as in `a***b***` or a card followed by bold punctuation),
-//! and a card followed directly by a word character, can change on the
-//! second round. Seeded random documents are checked for valid ADF only.
+//! punctuation, as in `a***b***`) can change on the second round. Seeded
+//! random documents are checked for valid ADF only.
 
+mod card_md;
 mod escape;
 mod frames;
 mod from_adf;
 mod inline_adf;
 mod inline_items;
 mod inline_md;
+mod links;
 mod lists_md;
 mod nesting;
 mod smart_links;

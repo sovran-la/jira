@@ -18,6 +18,13 @@ pub(super) enum Mark {
     Link(String),
 }
 
+/// Removes the innermost open mark that `is` matches.
+pub(super) fn pop_mark(marks: &mut Vec<Mark>, is: impl Fn(&Mark) -> bool) {
+    if let Some(index) = marks.iter().rposition(is) {
+        marks.remove(index);
+    }
+}
+
 /// Marks that markdown expresses with delimiter runs, and that therefore
 /// cannot start or end on whitespace.
 const DELIMITED: [&str; 3] = ["strong", "em", "strike"];
