@@ -108,8 +108,8 @@ fn test_issue_types_read_from_values_too() {
     );
 }
 
-fn parent_readback(parent: Option<&str>) -> Value {
-    json!({"key": "ENG-14", "fields": {"parent": parent.map(|key| json!({"key": key}))}})
+pub(super) fn parent_readback(key: &str, parent: Option<&str>) -> Value {
+    json!({"key": key, "fields": {"parent": parent.map(|key| json!({"key": key}))}})
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn test_parent_makes_a_subtask_and_confirms_it() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, json!({"id": "2", "key": "ENG-14"}));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-14")
-        .reply(200, parent_readback(Some("ENG-1")));
+        .reply(200, parent_readback("ENG-14", Some("ENG-1")));
     let reply = ok(call(
         "jira_create",
         json!({"summary": "Part", "parent": "eng-1"}),
@@ -152,7 +152,7 @@ fn test_parent_with_an_explicit_subtask_type_in_another_case() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, json!({"id": "2", "key": "ENG-14"}));
     fake.on(Method::Get, "/rest/api/3/issue/ENG-14")
-        .reply(200, parent_readback(Some("ENG-1")));
+        .reply(200, parent_readback("ENG-14", Some("ENG-1")));
     ok(call(
         "jira_create",
         json!({"summary": "Part", "parent": "ENG-1", "type": "Sub-task"}),
@@ -172,7 +172,7 @@ fn test_raw_returns_the_create_response_after_confirming() {
     fake.on(Method::Post, "/rest/api/3/issue")
         .reply(201, created.clone());
     fake.on(Method::Get, "/rest/api/3/issue/ENG-14")
-        .reply(200, parent_readback(Some("ENG-1")));
+        .reply(200, parent_readback("ENG-14", Some("ENG-1")));
     let reply = ok(call(
         "jira_create",
         json!({"summary": "Part", "parent": "ENG-1", "raw": true}),

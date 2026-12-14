@@ -1,4 +1,5 @@
-//! Picking the issue type to create, sub-tasks included.
+//! Picking the issue type to create, sub-tasks and other children of a
+//! parent included.
 
 use crate::jira::issues::IssueType;
 
@@ -9,10 +10,12 @@ pub const DEFAULT_ISSUE_TYPE: &str = "Task";
 ///
 /// `requested` is matched by name, ignoring case and surrounding space, so
 /// `sub-task` finds `Sub-Task`. Without a parent, `requested` defaults to
-/// [`DEFAULT_ISSUE_TYPE`] and must not be a sub-task type. With a parent,
-/// the issue is a sub-task: `requested` must be a sub-task type, and when it
-/// isn't given the project's only sub-task type is used (several is an error
-/// asking which).
+/// [`DEFAULT_ISSUE_TYPE`] and must not be a sub-task type. With a parent and
+/// no `requested`, the issue is a sub-task of the project's only sub-task
+/// type (none, or several, is an error). With a parent and `requested`, any
+/// of the project's types goes: a sub-task type makes a sub-task, and any
+/// other type (a Story under an Epic, say) is sent as is, for Jira to accept
+/// or reject the pairing.
 pub fn issue_type<'a>(
     types: &'a [IssueType],
     requested: Option<&str>,
@@ -38,8 +41,9 @@ pub fn issue_type<'a>(
             return match subtasks.as_slice() {
                 [only] => Ok(only),
                 [] => Err(format!(
-                    "{project} has no sub-task issue type, so an issue there can't have a \
-                     parent. Issue types in {project}: {}",
+                    "{project} has no sub-task issue type, so `parent` without `type` \
+                     can't make a sub-task there; pass `type` for another kind of child \
+                     (e.g. a Story under an Epic). Issue types in {project}: {}",
                     names(None)
                 )),
                 _ => Err(format!(
@@ -60,17 +64,11 @@ pub fn issue_type<'a>(
             names(None)
         ));
     };
-    match (has_parent, found.subtask) {
-        (true, false) => Err(format!(
-            "{:?} isn't a sub-task type, so it can't have a parent. Sub-task types in \
-             {project}: {}",
-            found.name,
-            names(Some(true))
-        )),
-        (false, true) => Err(format!(
+    if found.subtask && !has_parent {
+        return Err(format!(
             "{:?} is a sub-task type, so it needs `parent` (the issue it belongs under)",
             found.name
-        )),
-        _ => Ok(found),
+        ));
     }
+    Ok(found)
 }

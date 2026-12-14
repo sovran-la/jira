@@ -6,6 +6,7 @@ mod assignee;
 mod comment;
 mod create;
 mod create_errors;
+mod create_parent;
 mod edit;
 mod errors;
 mod gate;
