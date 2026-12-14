@@ -2,7 +2,7 @@
 name = "sovran_jira"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 # Also the Homebrew formula's desc, which brew style holds to under 80 characters.
 description = "Jira Cloud issues for MCP clients, set up with one command"
 license = "MIT"
@@ -19,7 +19,7 @@ path = "src/main.rs"
 [dependencies]
 # `cli` brings the install/uninstall/serve/health harness and the registry of
 # MCP clients that `install` writes into. Sync, so no async runtime.
-sml_mcps = { version = "0.7", features = ["cli"] }
+sml_mcps = { version = "0.7.5", features = ["cli"] }
 
 # Tool arguments in, Jira's REST responses out.
 serde = { version = "1", features = ["derive"] }

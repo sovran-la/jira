@@ -1,4 +1,10 @@
-# Todo: the Homebrew Cellar path on Linux
+# The Homebrew Cellar path on Linux (resolved)
+
+**Resolved in `sml_mcps` 0.7.5**, which sovran_jira now requires. When the
+binary sits under `<prefix>/Cellar/<formula>/<version>/`, the harness writes
+`<prefix>/opt/<formula>/...` into client configs, as long as that resolves to
+the same file. The rest of this file is the original investigation, kept for
+the record.
 
 The plan's "The binary path must survive `brew upgrade`" asks whether
 `sovran_jira install`, run as the Homebrew binary, writes the versioned Cellar

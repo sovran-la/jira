@@ -813,9 +813,9 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "sml_mcps"
-version = "0.7.4"
+version = "0.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ed06ced9e3a7bc2d0a71c849b051291f5a0aad0e6bcdf8ad014a56b215bdf0e"
+checksum = "8f5aa2c29afc1d8488fbe7e5b7b28d7ee5c49eac50e145dace975d147824530f"
 dependencies = [
  "base64 0.22.1",
  "boon",
