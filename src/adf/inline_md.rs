@@ -7,9 +7,10 @@
 //! is re-parsed ([`super::reparse`]); when the text would not come back with
 //! the marks it was written with, the next delimiter [`Style`] is tried.
 //! When none works, the marks that were misread are dropped from their text
-//! nodes and the nodes rendered again, so the result never has stray delimiters, and
-//! renders the same once converted back. A mark is only dropped where no
-//! style could write it: plain `a` then bold `.` becomes `a.`.
+//! nodes and the nodes rendered again, so the result never has stray
+//! delimiters, and renders the same once converted back. A mark is only
+//! dropped where no style could write it: plain `a` then bold `.` becomes
+//! `a.`.
 
 use std::borrow::Cow;
 
@@ -17,7 +18,7 @@ use serde_json::Value;
 
 use super::inline_adf;
 use super::inline_items::{Item, Marks, flatten, unmark};
-use super::inline_writer::{Style, write};
+use super::inline_writer::write;
 use super::reparse;
 
 /// Where the inline content is going, which decides how breaks are written.
@@ -29,6 +30,32 @@ pub(super) enum Mode {
     Heading,
     /// A table cell: one line, so breaks become `<br>`.
     Cell,
+}
+
+/// How delimiters are spelled and nested. Each style is a different way to
+/// write the same marks; where one would not re-parse, another may.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Style {
+    /// Always `*`, even right after another `*`, so delimiters opened
+    /// together form one run (`a***x***`, where `a**_x_**` cannot open).
+    pub(super) star: bool,
+    /// Strike opens outside strong and em (`a~~**.**~~`), since `~~` opens
+    /// between a word and punctuation where `*` cannot.
+    pub(super) strike_first: bool,
+}
+
+impl Style {
+    /// Every style, the one used before re-parse checks existed first.
+    pub(super) const ALL: [Style; 4] = [
+        Style::new(false, false),
+        Style::new(true, false),
+        Style::new(false, true),
+        Style::new(true, true),
+    ];
+
+    const fn new(star: bool, strike_first: bool) -> Self {
+        Style { star, strike_first }
+    }
 }
 
 /// Rounds of dropping misread marks before dropping every mark, which caps

@@ -27,6 +27,10 @@
 //!   blocks. A heading there becomes a bold paragraph, a nested quote is
 //!   unwrapped into its parent, a rule is dropped, and a table becomes one
 //!   paragraph per row (cells joined by ` | `, header row bold).
+//! - The bracketed stand-ins for status lozenges, attachments and dates
+//!   (`[DONE]`, `[attachment: x.png]`) are escaped (`\[DONE\]`) where what
+//!   follows would make them a link: `(` or `[` right after, or `:` when
+//!   one starts a paragraph (a link reference definition).
 //! - A card renders in the plainest form that re-parses as the same card
 //!   next to its neighbours: the bare key when its URL is exactly
 //!   `http(s)://<any host>/browse/KEY` and the key stands alone (`ENG-7.`),

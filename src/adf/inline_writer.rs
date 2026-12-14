@@ -14,34 +14,8 @@ use std::ops::Range;
 
 use super::escape;
 use super::inline_items::{Item, Mark, Marks};
-use super::inline_md::Mode;
+use super::inline_md::{Mode, Style};
 use super::reparse::Span;
-
-/// How delimiters are spelled and nested. Each style is a different way to
-/// write the same marks; where one would not re-parse, another may.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Style {
-    /// Always `*`, even right after another `*`, so delimiters opened
-    /// together form one run (`a***x***`, where `a**_x_**` cannot open).
-    star: bool,
-    /// Strike opens outside strong and em (`a~~**.**~~`), since `~~` opens
-    /// between a word and punctuation where `*` cannot.
-    strike_first: bool,
-}
-
-impl Style {
-    /// Every style, the one used before re-parse checks existed first.
-    pub(super) const ALL: [Style; 4] = [
-        Style::new(false, false),
-        Style::new(true, false),
-        Style::new(false, true),
-        Style::new(true, true),
-    ];
-
-    const fn new(star: bool, strike_first: bool) -> Self {
-        Style { star, strike_first }
-    }
-}
 
 /// Rendered markdown, and the spans [`super::reparse::misread`] checks.
 pub(super) struct Written {
@@ -60,6 +34,7 @@ pub(super) fn write(items: &[Item], mode: Mode, style: Style) -> Written {
         pending: String::new(),
         texts: Vec::new(),
         delimiters: Vec::new(),
+        labels: Vec::new(),
         last_text: 0,
     };
     let mut start = 0;
@@ -76,6 +51,7 @@ pub(super) fn write(items: &[Item], mode: Mode, style: Style) -> Written {
     writer
         .out
         .truncate(writer.out.trim_end_matches([' ', '\t']).len());
+    writer.escape_labels();
     Written {
         out: writer.out,
         texts: writer.texts,
@@ -94,6 +70,8 @@ struct Writer {
     pending: String,
     texts: Vec<Span>,
     delimiters: Vec<Span>,
+    /// Where each [`Item::Label`] went, brackets included.
+    labels: Vec<Range<usize>>,
     /// The item of the text written last, which owns the delimiters that
     /// close after it.
     last_text: usize,
@@ -192,7 +170,29 @@ impl Writer {
                 }
                 self.out.push_str(markdown);
             }
+            Item::Label(text) => {
+                self.flush_pending(false);
+                self.guard_bang();
+                let start = self.out.len();
+                self.out.push_str(&format!("[{text}]"));
+                self.labels.push(start..self.out.len());
+            }
             Item::Text { .. } => {}
+        }
+    }
+
+    /// Escapes the brackets of each label that what follows would make
+    /// link syntax: `(` or `[` (an inline or reference link), or `:` at the
+    /// start of a paragraph (a link reference definition, which would hide
+    /// the whole paragraph). Elsewhere `[DONE]` stays as it reads.
+    fn escape_labels(&mut self) {
+        for label in std::mem::take(&mut self.labels).into_iter().rev() {
+            let next = self.out[label.end..].chars().next();
+            let defines = next == Some(':') && label.start == 0 && self.mode == Mode::Paragraph;
+            if matches!(next, Some('(' | '[')) || defines {
+                self.insert_backslash(label.end - 1);
+                self.insert_backslash(label.start);
+            }
         }
     }
 
@@ -202,7 +202,12 @@ impl Writer {
         if !self.out.ends_with('!') {
             return;
         }
-        let at = self.out.len() - 1;
+        self.insert_backslash(self.out.len() - 1);
+    }
+
+    /// Escapes the character at `at`, keeping the recorded spans on the
+    /// text they were recorded for.
+    fn insert_backslash(&mut self, at: usize) {
         self.out.insert(at, '\\');
         for span in self.texts.iter_mut().chain(&mut self.delimiters) {
             span.range = shift(&span.range, at);

@@ -76,6 +76,10 @@ pub(super) enum Item {
     },
     /// Markdown already written and escaped: a mention, emoji, card, ...
     Raw(String),
+    /// A readable stand-in in brackets, `[DONE]`, holding the escaped text
+    /// inside them. The writer escapes the brackets too where what follows
+    /// would make them link syntax.
+    Label(String),
     Break,
 }
 
@@ -83,7 +87,7 @@ impl Item {
     pub(super) fn link(&self) -> Option<&str> {
         match self {
             Item::Text { link, .. } | Item::Code { link, .. } => link.as_deref(),
-            Item::Raw(_) | Item::Break => None,
+            Item::Raw(_) | Item::Label(_) | Item::Break => None,
         }
     }
 
@@ -132,12 +136,12 @@ pub(super) fn flatten(nodes: &[Value], items: &mut Vec<Item>, path: &mut Vec<usi
                     items.push(Item::Raw(card_md::card(url, nodes, i)));
                 }
             }
-            "date" => items.push(Item::Raw(date(node))),
+            "date" => items.push(date(node)),
             "status" => {
                 let label = attr_str(node, "text").unwrap_or("").to_uppercase();
-                items.push(Item::Raw(format!("[{}]", escape::text(&label))));
+                items.push(Item::Label(escape::text(&label)));
             }
-            "media" | "mediaInline" => items.push(Item::Raw(attachment(node))),
+            "media" | "mediaInline" => items.push(Item::Label(attachment_label(node))),
             // Template hint text, not content.
             "placeholder" => {}
             "caption" => {
@@ -243,16 +247,21 @@ fn card_url(node: &Value) -> Option<&str> {
 
 /// `[attachment: name]`, from the most human label the media node has.
 pub(super) fn attachment(node: &Value) -> String {
+    format!("[{}]", attachment_label(node))
+}
+
+/// `attachment: name`, escaped.
+fn attachment_label(node: &Value) -> String {
     let label = ["alt", "__fileName", "fileName", "filename", "url", "id"]
         .iter()
         .find_map(|key| attr_str(node, key).filter(|s| !s.is_empty()))
         .unwrap_or("file");
-    format!("[attachment: {}]", escape::text(label))
+    format!("attachment: {}", escape::text(label))
 }
 
 /// A `date` node's day as `YYYY-MM-DD` (UTC). Jira sends the timestamp in
 /// milliseconds as a string; a number is accepted too.
-fn date(node: &Value) -> String {
+fn date(node: &Value) -> Item {
     let timestamp = node.get("attrs").and_then(|a| a.get("timestamp"));
     let millis = match timestamp {
         Some(Value::String(s)) => s.trim().parse::<i64>().ok(),
@@ -260,9 +269,9 @@ fn date(node: &Value) -> String {
         _ => None,
     };
     match (millis, timestamp) {
-        (Some(ms), _) => iso_date(ms),
-        (None, Some(Value::String(s))) => escape::text(s),
-        _ => "[date]".to_string(),
+        (Some(ms), _) => Item::Raw(iso_date(ms)),
+        (None, Some(Value::String(s))) => Item::Raw(escape::text(s)),
+        _ => Item::Label("date".to_string()),
     }
 }
 

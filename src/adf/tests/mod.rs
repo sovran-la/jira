@@ -12,6 +12,7 @@ mod fixtures;
 mod from_adf;
 mod from_adf_extras;
 mod generated;
+mod labels;
 mod link_cards;
 mod malformed;
 mod nesting;
