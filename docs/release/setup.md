@@ -2,42 +2,57 @@
 
 How a sovran_jira release gets made, and the one-time setup it needs.
 
-Pushing a `v<version>` tag runs `.github/workflows/release.yml`, which:
+Releases are cut by running `.github/workflows/release.yml` by hand on `main`.
+It releases whatever version `Cargo.toml` already says, with the notes already
+under that version's heading in `CHANGELOG.md`. In order, it:
 
-1. checks the tag matches `version` in `Cargo.toml` and runs
-   `cargo publish --dry-run --locked` (never a real publish);
-2. builds `sovran_jira` for aarch64/x86_64 macOS and aarch64/x86_64 Linux and
-   packages each with `scripts/package.sh`;
-3. creates the GitHub release for the tag with the four tarballs and their
-   `.sha256` files;
-4. writes `Formula/sovran_jira.rb` in `sovran-la/homebrew-tap` with
-   `scripts/formula.sh` and pushes it to the tap's `main`. Pre-release tags
-   (`v1.2.3-rc.1`) skip this step.
+1. **Verify:** reads the version and refuses to go on if `v<version>` is
+   already tagged or `CHANGELOG.md` has no notes for it. Then it runs
+   `cargo publish --dry-run --locked`.
+2. **Build:** builds `sovran_jira` for aarch64/x86_64 macOS and aarch64/x86_64
+   Linux, and packages each with `scripts/package.sh`.
+3. **Publish:** publishes the crate to crates.io, once every build has
+   succeeded.
+4. **GitHub release:** creates the `v<version>` tag on the commit the run built,
+   and the GitHub release with the four tarballs, their `.sha256` files, and the
+   changelog notes plus install instructions.
+5. **Homebrew tap:** writes `Formula/sovran_jira.rb` in `sovran-la/homebrew-tap`
+   with `scripts/formula.sh` and pushes it to the tap's `main`. Pre-releases
+   (`1.2.3-rc.1`) skip this step.
 
-Step 4 needs write access to the tap, which the workflow's own token doesn't
-have. That is the one-time setup below.
+The tag is created by the workflow, not pushed by hand. A tag that a workflow
+pushes doesn't start another workflow, so the whole release has to live in one.
 
 ## One-time setup
 
-### The tap repository
+### crates.io token
 
-`sovran-la/homebrew-tap` must exist, be public, and have a `main` branch with
-at least one commit (a README is enough). The workflow checks out `main` and
-creates `Formula/` itself if it is missing.
+Step 3 publishes with a crates.io API token stored as the `CARGO_REGISTRY_TOKEN`
+secret. On <https://crates.io/settings/tokens>, create a token with:
+
+- **Name:** something like `sovran-la/jira release`.
+- **Scopes:** `publish-update` only.
+- **Crates:** `sovran_jira` only.
+- **Expiration:** your choice. When it expires, the Publish job fails until the
+  secret is replaced.
+
+Then store it, pasting the token when prompted:
+
+```sh
+gh secret set CARGO_REGISTRY_TOKEN --repo sovran-la/jira
+```
 
 ### Write access to the tap
 
-Choose **one** of the two options. The workflow looks for `TAP_DEPLOY_KEY`
-first and falls back to `TAP_TOKEN`; **if both secrets are set, the deploy key
-wins** and the token is ignored. With neither, the tap job fails with an error
-naming both secrets and pointing here.
+Step 5 needs write access to `sovran-la/homebrew-tap`, which the workflow's own
+token doesn't have. The workflow looks for `TAP_DEPLOY_KEY` first and falls
+back to `TAP_TOKEN`; **if both secrets are set, the deploy key wins**. With
+neither, the tap job fails with an error naming both secrets and pointing here.
 
-#### Option A: deploy key (needs the org policy changed first)
-
-Deploy keys are disabled by policy on the `sovran-la` organization, so first an
-org owner has to allow them in the organization's settings (an enterprise
-policy, if there is one, can also block them). After that, from any directory
-outside a repository:
+**This repository uses a deploy key.** It's named "sovran_jira release", is
+write-enabled on `sovran-la/homebrew-tap`, and its private half is the
+`TAP_DEPLOY_KEY` secret here. To replace it, delete the old one in the tap's
+Settings → Deploy keys, then from any directory outside a repository:
 
 ```sh
 ssh-keygen -t ed25519 -N "" -C "sovran_jira release" -f tap_deploy_key
@@ -47,93 +62,84 @@ gh secret set TAP_DEPLOY_KEY --repo sovran-la/jira < tap_deploy_key
 rm tap_deploy_key tap_deploy_key.pub
 ```
 
-The deploy key must be **write-enabled** (`--allow-write`, or "Allow write
-access" in the tap's Settings → Deploy keys). The private key goes only into the
-secret; nothing needs a copy afterwards. A deploy key does not expire and
-reaches only the one repository.
+Deploy keys only work while the `sovran-la` organization allows them (Settings
+→ Member privileges → Deploy keys). New organizations start with them off.
 
-#### Option B: fine-grained personal access token
+The alternative is a fine-grained personal access token: owner `sovran-la`,
+only `sovran-la/homebrew-tap`, Contents read and write, nothing else, stored
+with `gh secret set TAP_TOKEN --repo sovran-la/jira`. It expires, so the tap job
+fails once it does until the secret is replaced.
 
-On GitHub: Settings → Developer settings → Personal access tokens →
-Fine-grained tokens → Generate new token, with:
+### The tap repository
 
-- **Resource owner:** `sovran-la`. If the organization requires approval for
-  fine-grained tokens, an org owner has to approve it before it works.
-- **Expiration:** a date you will remember. Fine-grained tokens expire (at
-  most a year out unless the org allows longer), and once this one does, the
-  tap job fails until the secret is replaced with a new token.
-- **Repository access:** Only select repositories → `sovran-la/homebrew-tap`,
-  and nothing else.
-- **Repository permissions:** Contents → **Read and write**. Metadata →
-  Read-only is added automatically. Leave every other permission at No access.
-
-Then store it on this repository, pasting the token when prompted:
-
-```sh
-gh secret set TAP_TOKEN --repo sovran-la/jira
-```
-
-The workflow passes it to `actions/checkout`, which keeps it in the tap
-clone's git config so the push uses it. Actions masks it in logs, and the
-workflow never prints it.
-
-### Make `sovran-la/jira` public
-
-The formula downloads the tarballs from this repository's GitHub releases.
-Those URLs only work for users once `sovran-la/jira` is public; until then,
-`brew install` fails with a 404 for everyone outside the org.
+`sovran-la/homebrew-tap` must exist, be public, and have a `main` branch with
+at least one commit. The workflow creates `Formula/` itself if it is missing.
+`sovran-la/jira` must be public too, since the formula downloads the tarballs
+from its releases.
 
 ## Cutting a release
 
-1. Set `version` in `Cargo.toml`, merge to `main`, and make sure CI and the live
-   suite (see `docs/plans/v1.md`, "Testing") pass.
-2. Tag the merge commit and push the tag:
+1. In one pull request, set `version` in `Cargo.toml` (see the versioning rule
+   at the top of `CHANGELOG.md`) and add a `## <version>` section to
+   `CHANGELOG.md` saying what changed. Merge it once CI passes.
+2. Run the live suite against the test site (`docs/live-tests.md`):
 
    ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
+   gh workflow run live.yml --repo sovran-la/jira
    ```
 
-3. Watch the Release workflow. A tag that doesn't match `Cargo.toml` fails at
-   Verify, before anything is built.
+3. Run the release:
 
-Re-running a run is safe, and never changes what is already published:
+   ```sh
+   gh workflow run release.yml --repo sovran-la/jira
+   ```
 
-- If the release already exists, only the tarball and `.sha256` pairs it is
-  missing are uploaded; published assets are never replaced. A release with
-  half a pair (a tarball without its `.sha256`, or the reverse) fails the job.
-- The tap's formula takes its checksums from the published release, not from
-  the run's own build, so it always matches what users download.
-- The tap is never downgraded: a run for a version older than the formula's
-  leaves it alone. A run for the same version rewrites it from the published
-  checksums, which commits nothing unless they changed.
-- Tap jobs from different tags run one at a time. GitHub keeps only one of
-  them waiting, so if a third tag's tap job queues up behind a running one, it
-  cancels the waiting one; re-run that cancelled job.
+4. Watch it with `gh run watch`. A version that is already tagged, or has no
+   changelog notes, fails at Verify before anything is built.
+
+Re-running failed jobs (`gh run rerun <id> --failed`) is safe, and never
+changes what is already published:
+
+- **Publish** skips a version that is already on crates.io; crates.io versions
+  are permanent.
+- **GitHub release:** if the release already exists, only the tarball and
+  `.sha256` pairs it is missing are uploaded; published assets are never
+  replaced. A release with half a pair (a tarball without its `.sha256`, or the
+  reverse) fails the job.
+- **Homebrew tap:** the formula takes its checksums from the published release,
+  not from the run's own build, so it always matches what users download. The
+  tap is never downgraded: a run for a version older than the formula's leaves
+  it alone, and a run for the same version commits nothing unless the
+  checksums changed.
+
+Start a fresh run (`gh workflow run`) only for a version that hasn't been
+tagged yet. Once the tag exists, Verify refuses it; finish that release by
+re-running its own failed jobs instead.
+
+GitHub's macOS runners sometimes sit queued long enough that the job is
+cancelled before it starts. That isn't a build failure: re-run the failed jobs.
 
 Packaging isn't byte-for-byte reproducible, so a rebuild never reproduces the
-published tarballs. To publish different bytes under the same tag, for example
-a fixed build, delete the release first (`gh release delete v0.1.0`; this
-keeps the tag), then re-run the workflow. Do that before anyone installs it:
-until the tap job pushes the new checksums, `brew install` fails with a
-checksum mismatch.
-
-Publishing to crates.io is separate and manual: `cargo publish --locked` from
-the tagged commit, after the workflow's dry run has passed.
+published tarballs. To publish different bytes for a released version, release
+a new version instead.
 
 ## Verifying a release
 
+Homebrew refuses formulae from third-party taps until the tap is trusted, so a
+first install takes four commands:
+
 ```sh
-brew install sovran-la/tap/sovran_jira
-brew test sovran_jira
+brew tap sovran-la/tap
+brew trust sovran-la/tap
+brew install sovran_jira
 sovran_jira install
 ```
 
 `brew install` should print the caveat telling you to run
-`sovran_jira install`. After that, on macOS, check that the client configs
-point at the stable `/opt/homebrew/bin/sovran_jira` and not a versioned
-`Cellar` path. On Linux they currently get the `Cellar` path, which the next
-`brew upgrade` deletes; see `docs/release/brew-cellar-path.md`.
+`sovran_jira install`. After that, check that the client configs point at the
+stable `/opt/homebrew/bin/sovran_jira` (or `<prefix>/opt/sovran_jira/bin/...`
+on Linux), not a versioned `Cellar` path; see
+`docs/release/brew-cellar-path.md`.
 
 Each tarball's checksum can also be checked by hand from the release assets:
 
