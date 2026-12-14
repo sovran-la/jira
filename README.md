@@ -19,22 +19,17 @@ brew install sovran-la/tap/sovran_jira
 sovran_jira install
 ```
 
+> **Coming soon:** the Homebrew formula arrives with the first GitHub
+> release. Until then, use Cargo.
+
 ### Cargo
 
-If you have a Rust toolchain:
+If you have a Rust toolchain (1.88 or newer):
 
 ```sh
 cargo install sovran_jira
 sovran_jira install
 ```
-
-> **Before the first release:** Homebrew and crates.io don't carry a version
-> yet. Until they do, install from source:
->
-> ```sh
-> cargo install --git https://github.com/sovran-la/jira
-> sovran_jira install
-> ```
 
 ## Set up
 
