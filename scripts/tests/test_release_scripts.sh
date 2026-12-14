@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # Tests for every release script: package.sh and formula.sh here, and, in the
-# files this sources, missing_assets.sh (asset_tests.sh) and tap_auth.sh and
-# tap_should_update.sh (tap_tests.sh).
+# files this sources, missing_assets.sh (asset_tests.sh), changelog_notes.sh
+# (changelog_tests.sh), and tap_auth.sh and tap_should_update.sh
+# (tap_tests.sh).
 #
 #   scripts/tests/test_release_scripts.sh
 #
@@ -248,6 +249,8 @@ expect_failure "formula fails when Cargo.toml has no description" 1 "no descript
 . "$SCRIPTS/tests/asset_tests.sh"
 # shellcheck source=scripts/tests/tap_tests.sh
 . "$SCRIPTS/tests/tap_tests.sh"
+# shellcheck source=scripts/tests/changelog_tests.sh
+. "$SCRIPTS/tests/changelog_tests.sh"
 
 echo
 echo "$checks checks, $failures failed"

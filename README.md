@@ -15,12 +15,17 @@ computer can use it.
 ### Homebrew
 
 ```sh
-brew install sovran-la/tap/sovran_jira
+brew tap sovran-la/tap
+brew trust sovran-la/tap
+brew install sovran_jira
 sovran_jira install
 ```
 
-> **Coming soon:** the Homebrew formula arrives with the first GitHub
-> release. Until then, use Cargo.
+Homebrew won't install anything from a tap outside its own until you trust
+that tap, which is what `brew trust` does. You only do it once, and it covers
+other tools from the same tap.
+
+Update later with `brew upgrade sovran_jira`.
 
 ### Cargo
 
