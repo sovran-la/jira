@@ -4,7 +4,7 @@
 
 use super::{call, err, ok, ready, valid_args};
 use crate::jira::fake::FakeJira;
-use crate::jira::{FORBIDDEN, Method, TOKEN_REJECTED, TransportError};
+use crate::jira::{FORBIDDEN, Method, Response, TOKEN_REJECTED, TransportError};
 use crate::tools::TOOL_NAMES;
 use serde_json::json;
 
@@ -52,6 +52,29 @@ fn test_401_is_the_rerun_install_reply_not_an_error() {
         );
         assert_eq!(fake.requests().len(), 1, "{name}");
         fake.assert_done();
+    }
+}
+
+/// Jira Cloud serves a wrong token as an anonymous user: a 404 or an empty
+/// 200 marked `X-Seraph-LoginReason: AUTHENTICATED_FAILED` (seen live). Every
+/// tool must give the rerun reply, not "doesn't exist" or "no issues".
+#[test]
+fn test_a_failed_login_answered_as_anonymous_is_the_rerun_reply() {
+    for status in [200, 404] {
+        for name in TOOL_NAMES {
+            let fake = FakeJira::new();
+            let (method, path, _) = first_call(name);
+            fake.on(method, path).respond(
+                Response::json(status, &json!({"issues": [], "isLast": true}))
+                    .header("X-Seraph-LoginReason", "AUTHENTICATED_FAILED"),
+            );
+            assert_eq!(
+                ok(call(name, valid_args(name), &ready(&fake))),
+                TOKEN_REJECTED,
+                "{name} {status}"
+            );
+            assert_eq!(fake.requests().len(), 1, "{name} {status}");
+        }
     }
 }
 

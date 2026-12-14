@@ -8,6 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(test)]
+mod login_tests;
+#[cfg(test)]
 mod retry_tests;
 #[cfg(test)]
 mod tests;
@@ -17,6 +19,14 @@ pub const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(5);
 
 /// Longest wait honored from `Retry-After`; anything longer is cut to this.
 pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+/// The header Jira Cloud sets when the credentials sent didn't sign in.
+pub const LOGIN_REASON: &str = "x-seraph-loginreason";
+
+/// [`LOGIN_REASON`] values that mean the credentials were refused: a wrong
+/// or expired token (`AUTHENTICATED_FAILED`), or sign-in locked behind a
+/// CAPTCHA after too many failures (`AUTHENTICATION_DENIED`).
+pub const LOGIN_FAILED: [&str; 2] = ["AUTHENTICATED_FAILED", "AUTHENTICATION_DENIED"];
 
 type Sleep = dyn Fn(Duration) + Send + Sync;
 
@@ -48,12 +58,24 @@ impl Client {
     /// A 429 waits for `Retry-After` (see [`retry_after`]) and retries once; a
     /// second 429 is [`ErrorKind::RateLimited`]. Every other non-2xx maps
     /// through [`Error`]'s rules.
+    ///
+    /// A response whose [`LOGIN_REASON`] says the credentials failed is
+    /// [`ErrorKind::Unauthorized`] whatever its status. Jira Cloud answers
+    /// only `/myself` with a 401 for a wrong token; elsewhere it carries on
+    /// as an anonymous user, so an issue read is a 404 ("does not exist")
+    /// and a search a 200 with no issues. Pinned by the live suite.
     pub fn send(&self, action: &str, request: &Request) -> Result<Response, Error> {
         let mut response = self.send_once(action, request)?;
+        if login_failed(&response) {
+            return Err(Error::new(action, ErrorKind::Unauthorized));
+        }
         if response.status == 429 {
             let wait = retry_after(&response);
             (self.sleep)(wait);
             response = self.send_once(action, request)?;
+            if login_failed(&response) {
+                return Err(Error::new(action, ErrorKind::Unauthorized));
+            }
             if response.status == 429 {
                 return Err(Error::new(action, ErrorKind::RateLimited { waited: wait }));
             }
@@ -82,6 +104,16 @@ impl Client {
             .send(request)
             .map_err(|err| Error::new(action, ErrorKind::Unreachable(err)))
     }
+}
+
+/// Whether [`LOGIN_REASON`] holds one of [`LOGIN_FAILED`]. Jira may send
+/// several comma-separated reasons; any one failing counts.
+pub fn login_failed(response: &Response) -> bool {
+    response.header_value(LOGIN_REASON).is_some_and(|value| {
+        value
+            .split(',')
+            .any(|reason| LOGIN_FAILED.contains(&reason.trim().to_ascii_uppercase().as_str()))
+    })
 }
 
 /// Decode `response`'s body as `T`, or [`ErrorKind::Decode`].

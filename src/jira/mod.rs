@@ -32,7 +32,10 @@ pub mod resolve;
 mod transport;
 pub mod types;
 
-pub use client::{Client, DEFAULT_RETRY_AFTER, MAX_RETRY_AFTER, decode, retry_after};
+pub use client::{
+    Client, DEFAULT_RETRY_AFTER, LOGIN_FAILED, LOGIN_REASON, MAX_RETRY_AFTER, decode, login_failed,
+    retry_after,
+};
 pub use error::{Error, ErrorKind, FORBIDDEN, TOKEN_REJECTED};
 pub use http::{CALL_TIMEOUT, CONNECT_TIMEOUT, HttpJira, basic_auth};
 pub use transport::{API_PREFIX, Jira, Method, Request, Response, TransportError};
