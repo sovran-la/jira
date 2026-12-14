@@ -1,0 +1,179 @@
+# sovran_jira
+
+Jira Cloud for your AI assistant. `sovran_jira` is an
+[MCP](https://modelcontextprotocol.io) server that lets Claude, Cursor, Codex
+and other MCP clients search, read, create and update Jira issues. You set it up
+once in a terminal, answering a few questions, and every MCP client on your
+computer can use it.
+
+- Works with **Jira Cloud** (`yourcompany.atlassian.net`). Jira Data Center and
+  Server aren't supported.
+- Runs on **macOS** and **Linux**.
+
+## Install
+
+### Homebrew
+
+```sh
+brew install sovran-la/tap/sovran_jira
+sovran_jira install
+```
+
+### Cargo
+
+If you have a Rust toolchain:
+
+```sh
+cargo install sovran_jira
+sovran_jira install
+```
+
+> **Before the first release:** Homebrew and crates.io don't carry a version
+> yet. Until they do, install from source:
+>
+> ```sh
+> cargo install --git https://github.com/sovran-la/jira
+> sovran_jira install
+> ```
+
+## Set up
+
+`sovran_jira install` walks you through setup in the terminal. It takes a
+couple of minutes. Nothing is saved, and no MCP client is changed, until you
+confirm at the end.
+
+1. **Your Jira URL.** Paste any Jira link from your browser, such as a board
+   or an issue. It's trimmed to the site, like `https://acme.atlassian.net`.
+2. **Your email.** The one you sign in to Jira with.
+3. **An API token.** The installer gives you the link to Atlassian's token page,
+   <https://id.atlassian.com/manage-profile/security/api-tokens>. There:
+   - make sure you're signed in as the same account you use for Jira,
+   - press **Create API token**, *not* "Create API token with scopes",
+   - pick the longest expiry offered,
+   - copy the token and paste it back into the installer. It isn't shown as
+     you type.
+
+   The installer checks the token right away and shows who you're signed in
+   as, so you can confirm it's the right account.
+4. **Your projects.** The projects you use regularly, by key (`ENG`) or by
+   name (`Engineering`), separated by commas. If you name more than one, you
+   pick a default. The assistant uses the default when you don't name a
+   project.
+5. **Confirm.** You see a summary of everything, plus the MCP clients found on
+   your computer. Say yes and it's done.
+
+Restart your MCP clients afterwards so they pick up the new server.
+
+### Choosing which clients
+
+By default, `install` adds `sovran_jira` to every MCP client it finds. To add
+it to just one, name it:
+
+```sh
+sovran_jira install --client claude-code
+```
+
+The clients it knows are `claude-desktop`, `claude-code`, `cursor`,
+`windsurf`, `vs-code` and `codex`. You can repeat `--client` to pick more than
+one.
+
+## Use it
+
+Ask your assistant in plain language, for example:
+
+- *"What's assigned to me in ENG that's still open?"*
+- *"Show me ENG-123."*
+- *"File a bug in ENG: the export button does nothing on Safari. Include the
+  steps I just described."*
+- *"Add a sub-task to ENG-123 for writing the tests."*
+- *"Mark ENG-123 as blocking ENG-130."*
+- *"Move ENG-123 to In Review."*
+
+| Tool | What it does |
+|---|---|
+| `jira_search` | Finds issues with a JQL query, one line per issue. |
+| `jira_view` | Shows an issue: status, assignee, parent, links, description and recent comments. |
+| `jira_create` | Creates an issue from a markdown description. With a parent, it creates a sub-task, or a Story or Task under an Epic. |
+| `jira_edit` | Changes the summary, description, assignee or labels. |
+| `jira_comment` | Adds a comment, written in markdown. |
+| `jira_link` | Links two issues: "blocks", "relates to", "duplicates" and the like. |
+| `jira_transition` | Moves an issue to a new status by name, or lists the statuses it can move to. |
+
+Descriptions and comments are written in markdown and converted to Jira's
+format, so headings, lists, code blocks, tables and links all come through.
+Issue keys from your configured projects become Jira links.
+
+Each MCP client decides whether to ask you before the assistant uses a tool.
+Reading doesn't change anything, but creating, editing, commenting, linking
+and moving issues change your team's Jira, so you may want to keep the
+approval prompts on.
+
+## Change settings
+
+Run `sovran_jira install` again. Every question starts with your current
+answer, so press Enter to keep it. That's also how you replace an expired
+token, since Atlassian tokens last a year at most, or change your projects.
+
+## Check that it works
+
+```sh
+sovran_jira health
+```
+
+This checks that your settings and token are in place, that Jira accepts the
+token, and that each of your projects can be reached.
+
+## Uninstall
+
+```sh
+sovran_jira uninstall
+```
+
+This removes `sovran_jira` from your MCP clients, then offers to delete its
+settings and your token. If you installed with Homebrew, then run
+`brew uninstall sovran_jira`. With Cargo, run `cargo uninstall sovran_jira`.
+
+## Where things are kept
+
+| File | Holds |
+|---|---|
+| `~/.sovran/jira/config.toml` | Your site, email and projects. No secrets. |
+| `~/.sovran/jira/token` | Your API token, readable only by you (mode `0600`). |
+
+`sovran_jira` refuses to use a token file that other users can read, the same
+way `ssh` refuses a key that's too open. If that happens, it tells you the
+`chmod` command that fixes it.
+
+## Troubleshooting
+
+When something is wrong, the assistant tells you what to do, and
+`sovran_jira health` says the same from the terminal.
+
+- **It says sovran_jira isn't set up on this computer**: run
+  `sovran_jira install`.
+- **It says Jira rejected the token, or to rerun install**: the token has
+  expired or was revoked. Make a new one and run `sovran_jira install` again.
+- **It says sign-in is locked behind a CAPTCHA**: Atlassian locks an account
+  after too many failed sign-ins. Sign in to your Jira site once in a browser
+  to clear it, then try again. The token itself may be fine.
+- **The site isn't reachable during install**: your Jira may only be reachable
+  on a VPN or a company network. Connect to it first.
+- **The assistant doesn't see the tools**: restart the MCP client after
+  installing.
+
+## For developers
+
+- [`docs/plans/v1.md`](docs/plans/v1.md): the design.
+- [`docs/live-tests.md`](docs/live-tests.md): the opt-in test suite that runs
+  against a real Jira Cloud site.
+- [`docs/release/setup.md`](docs/release/setup.md): how releases and the
+  Homebrew formula are made.
+
+```sh
+cargo test                  # offline: every test runs against a fake Jira
+cargo test --test live      # live: needs the SOVRAN_JIRA_LIVE_* variables
+```
+
+## License
+
+MIT. See [LICENSE.md](LICENSE.md).
