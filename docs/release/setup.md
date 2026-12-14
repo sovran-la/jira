@@ -111,10 +111,10 @@ sovran_jira install
 ```
 
 `brew install` should print the caveat telling you to run
-`sovran_jira install`. After that, check that the client configs point at the
-stable `/opt/homebrew/bin/sovran_jira` (or `/home/linuxbrew/.linuxbrew/bin/`)
-and not a versioned `Cellar` path; see "The binary path must survive
-`brew upgrade`" in `docs/plans/v1.md`.
+`sovran_jira install`. After that, on macOS, check that the client configs
+point at the stable `/opt/homebrew/bin/sovran_jira` and not a versioned
+`Cellar` path. On Linux they currently get the `Cellar` path, which the next
+`brew upgrade` deletes; see `docs/release/brew-cellar-path.md`.
 
 Each tarball's checksum can also be checked by hand from the release assets:
 
