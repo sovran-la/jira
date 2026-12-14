@@ -95,9 +95,28 @@ Those URLs only work for users once `sovran-la/jira` is public; until then,
    ```
 
 3. Watch the Release workflow. A tag that doesn't match `Cargo.toml` fails at
-   Verify, before anything is built. Re-running a failed run is safe: an
-   existing release has its assets replaced, and an unchanged formula is not
-   committed again.
+   Verify, before anything is built.
+
+Re-running a run is safe, and never changes what is already published:
+
+- If the release already exists, only the tarball and `.sha256` pairs it is
+  missing are uploaded; published assets are never replaced. A release with
+  half a pair (a tarball without its `.sha256`, or the reverse) fails the job.
+- The tap's formula takes its checksums from the published release, not from
+  the run's own build, so it always matches what users download.
+- The tap is never downgraded: a run for a version older than the formula's
+  leaves it alone. A run for the same version rewrites it from the published
+  checksums, which commits nothing unless they changed.
+- Tap jobs from different tags run one at a time. GitHub keeps only one of
+  them waiting, so if a third tag's tap job queues up behind a running one, it
+  cancels the waiting one; re-run that cancelled job.
+
+Packaging isn't byte-for-byte reproducible, so a rebuild never reproduces the
+published tarballs. To publish different bytes under the same tag, for example
+a fixed build, delete the release first (`gh release delete v0.1.0`; this
+keeps the tag), then re-run the workflow. Do that before anyone installs it:
+until the tap job pushes the new checksums, `brew install` fails with a
+checksum mismatch.
 
 Publishing to crates.io is separate and manual: `cargo publish --locked` from
 the tagged commit, after the workflow's dry run has passed.

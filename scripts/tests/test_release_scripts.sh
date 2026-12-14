@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 #
-# Tests for scripts/package.sh and scripts/formula.sh.
+# Tests for every release script: package.sh and formula.sh here, and, in the
+# files this sources, missing_assets.sh (asset_tests.sh) and tap_auth.sh and
+# tap_should_update.sh (tap_tests.sh).
 #
 #   scripts/tests/test_release_scripts.sh
 #
@@ -161,11 +163,13 @@ cargo_value() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" "$CARGO" | head -n 1; }
 
 r=fail
 has "$WORK/default.rb" 'class SovranJira < Formula' &&
-    has "$WORK/default.rb" '  version "1.2.3"' &&
     has "$WORK/default.rb" "  desc \"$(cargo_value description)\"" &&
     has "$WORK/default.rb" "  homepage \"$(cargo_value repository)\"" &&
     has "$WORK/default.rb" '  license "MIT"' && r=ok
-check "class, version, desc, homepage and license come out right" $r
+check "class, desc, homepage and license come out right" $r
+
+r=fail; ! grep -q '^  version ' "$WORK/default.rb" && r=ok
+check "formula has no version line (Homebrew reads it from the url)" $r
 
 r=fail; has "$WORK/default.rb" '    bin.install "sovran_jira"' && r=ok
 check "install puts the prebuilt binary in bin" $r
@@ -240,36 +244,10 @@ fake_root ''
 expect_failure "formula fails when Cargo.toml has no description" 1 "no description" \
     "$WORK/root/scripts/formula.sh" --version 1.2.3 --dist "$DIST"
 
-# --- tap_auth.sh --------------------------------------------------------------
-
-TAP_AUTH="$SCRIPTS/tap_auth.sh"
-tap_auth() { env -u TAP_DEPLOY_KEY -u TAP_TOKEN "$@" "$TAP_AUTH" 2>"$WORK/err"; }
-
-r=fail; [ "$(tap_auth TAP_DEPLOY_KEY=k)" = ssh ] && r=ok
-check "tap_auth picks ssh with only the deploy key" $r
-
-r=fail; [ "$(tap_auth TAP_TOKEN=t)" = token ] && r=ok
-check "tap_auth picks token with only the token" $r
-
-r=fail; [ "$(tap_auth TAP_DEPLOY_KEY=k TAP_TOKEN=t)" = ssh ] && r=ok
-check "tap_auth prefers the deploy key when both are set" $r
-
-r=fail; [ "$(tap_auth TAP_DEPLOY_KEY= TAP_TOKEN=t)" = token ] && r=ok
-check "tap_auth treats an empty deploy key as unset" $r
-
-r=fail
-out=$(tap_auth TAP_DEPLOY_KEY=secret-key TAP_TOKEN=secret-token)
-! grep -q secret "$WORK/err" && [ "$out" = ssh ] && r=ok
-check "tap_auth never prints a secret" $r
-
-expect_failure "tap_auth fails, naming both secrets, when neither is set" 1 \
-    "neither the TAP_DEPLOY_KEY nor the TAP_TOKEN secret is set" \
-    env -u TAP_DEPLOY_KEY -u TAP_TOKEN "$TAP_AUTH"
-r=fail; grep -qF docs/release/setup.md "$WORK/err" && r=ok
-check "tap_auth's failure points at docs/release/setup.md" $r
-
-expect_failure "tap_auth fails when both are empty" 1 "TAP_TOKEN" \
-    env TAP_DEPLOY_KEY= TAP_TOKEN= "$TAP_AUTH"
+# shellcheck source=scripts/tests/asset_tests.sh
+. "$SCRIPTS/tests/asset_tests.sh"
+# shellcheck source=scripts/tests/tap_tests.sh
+. "$SCRIPTS/tests/tap_tests.sh"
 
 echo
 echo "$checks checks, $failures failed"

@@ -2,7 +2,7 @@ name: Release
 
 # A pushed v<version> tag builds the four prebuilt binaries, attaches them to a
 # GitHub release, and points the Homebrew tap's formula at them. One-time setup
-# (the tap deploy key) is in docs/release/setup.md.
+# (a tap deploy key or a TAP_TOKEN) is in docs/release/setup.md.
 
 on:
   push:
@@ -102,6 +102,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For scripts/missing_assets.sh. Before the download, which it would clean.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*
@@ -120,12 +122,34 @@ jobs:
             exit 1
           fi
           if gh release view "$TAG" > /dev/null 2>&1; then
-            # A re-run: replace the assets rather than fail.
-            gh release upload "$TAG" dist/* --clobber
+            # A re-run. Published assets are never replaced (no --clobber):
+            # packaging isn't byte-for-byte reproducible, so a rebuilt tarball
+            # would no longer match the checksums users and the tap have.
+            # Only pairs missing altogether are uploaded; see the script.
+            published=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            if ! printf '%s\n' "$published" | scripts/missing_assets.sh dist > missing 2> missing-error; then
+              echo "::error::$(cat missing-error)"
+              exit 1
+            fi
+            if [ -s missing ]; then
+              # Asset names are [0-9A-Za-z._-] only, so xargs splits them safely.
+              xargs gh release upload "$TAG" < missing
+            else
+              echo "Release $TAG already has every asset; nothing uploaded."
+            fi
           else
-            prerelease=
-            case $VERSION in *-*) prerelease=--prerelease ;; esac
-            notes="Install with Homebrew: \`brew install sovran-la/tap/sovran_jira\`, or with Cargo: \`cargo install sovran_jira\`. Then run \`sovran_jira install\`."
+            # Pre-releases leave the tap alone, so their notes don't offer brew.
+            # crates.io publishing is manual and comes later, so no cargo line.
+            case $VERSION in
+              *-*)
+                prerelease=--prerelease
+                notes="A pre-release; Homebrew stays on the latest stable release. Download the tarball for your platform, put \`sovran_jira\` on your PATH, and run \`sovran_jira install\`."
+                ;;
+              *)
+                prerelease=
+                notes="Install with Homebrew: \`brew install sovran-la/tap/sovran_jira\`. Then run \`sovran_jira install\`."
+                ;;
+            esac
             gh release create "$TAG" dist/* --verify-tag --title "sovran_jira $VERSION" \
               --notes "$notes" ${prerelease:+"$prerelease"}
           fi
@@ -136,6 +160,13 @@ jobs:
     # Pre-releases (v1.2.3-rc.1) get a GitHub release but leave the tap alone.
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
+    # Reads the release's checksums; the tap has its own credential.
+    permissions:
+      contents: read
+    # One tap update at a time across all tags, so two releases can't race.
+    concurrency:
+      group: homebrew-tap
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       # Either a deploy key (SSH) or a fine-grained token (HTTPS) can write to
@@ -171,15 +202,24 @@ jobs:
           ref: main
           token: ${{ secrets.TAP_TOKEN }}
           path: tap
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: dist-*
-          path: dist
-          merge-multiple: true
       - name: Write the formula
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
+          # Never downgrade: an older tag's run, or a re-run after a newer
+          # release, leaves the formula as it is. The same version is
+          # rewritten, which commits nothing unless the published sums changed.
+          decision=$(scripts/tap_should_update.sh "$VERSION" tap/Formula/sovran_jira.rb)
+          if [ "$decision" = skip ]; then
+            echo "::notice::Tap formula left as it is: $VERSION is older than the version it installs."
+            exit 0
+          fi
+          # The checksums of the assets actually published, not this run's
+          # build, so the formula always matches what users download.
+          gh release download "$TAG" -p '*.sha256' -D dist
           mkdir -p tap/Formula
           scripts/formula.sh --version "$VERSION" --dist dist > tap/Formula/sovran_jira.rb
           ruby -c tap/Formula/sovran_jira.rb

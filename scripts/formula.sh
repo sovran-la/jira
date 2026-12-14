@@ -10,6 +10,8 @@
 # dist directory instead. desc, homepage and license come from Cargo.toml.
 #
 # The formula installs the prebuilt binary, so users need no Rust toolchain.
+# It has no `version` line: Homebrew reads the version from the url file names,
+# and scripts/tap_should_update.sh reads it back from them too.
 
 set -euo pipefail
 
@@ -117,7 +119,6 @@ cat <<EOF
 class SovranJira < Formula
   desc "$desc"
   homepage "$homepage"
-  version "$version"
   license "$license"
 
   on_macos do
