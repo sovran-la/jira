@@ -1,0 +1,58 @@
+name: Live
+
+# The opt-in live suite (tests/live, docs/live-tests.md) against a real Jira
+# Cloud project. Run by hand only: it creates, links, transitions and deletes
+# its own issues in that project, and nothing else runs it.
+#
+# It reads four repository secrets, under exactly these names:
+#   SOVRAN_JIRA_LIVE_SITE     the site, e.g. https://acme.atlassian.net
+#   SOVRAN_JIRA_LIVE_EMAIL    the Atlassian account email the token belongs to
+#   SOVRAN_JIRA_LIVE_TOKEN    a classic (unscoped) API token for that account
+#   SOVRAN_JIRA_LIVE_PROJECT  the key of the project the suite writes in
+# Locally a missing variable makes every live test skip; here the first step
+# fails instead, so a run can't pass without having tested anything.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-jira
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  live:
+    name: live suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the secrets are set
+        env:
+          SOVRAN_JIRA_LIVE_SITE: ${{ secrets.SOVRAN_JIRA_LIVE_SITE }}
+          SOVRAN_JIRA_LIVE_EMAIL: ${{ secrets.SOVRAN_JIRA_LIVE_EMAIL }}
+          SOVRAN_JIRA_LIVE_TOKEN: ${{ secrets.SOVRAN_JIRA_LIVE_TOKEN }}
+          SOVRAN_JIRA_LIVE_PROJECT: ${{ secrets.SOVRAN_JIRA_LIVE_PROJECT }}
+        run: |
+          missing=0
+          for name in SOVRAN_JIRA_LIVE_SITE SOVRAN_JIRA_LIVE_EMAIL SOVRAN_JIRA_LIVE_TOKEN SOVRAN_JIRA_LIVE_PROJECT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::repository secret $name is not set"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Live tests
+        env:
+          SOVRAN_JIRA_LIVE_SITE: ${{ secrets.SOVRAN_JIRA_LIVE_SITE }}
+          SOVRAN_JIRA_LIVE_EMAIL: ${{ secrets.SOVRAN_JIRA_LIVE_EMAIL }}
+          SOVRAN_JIRA_LIVE_TOKEN: ${{ secrets.SOVRAN_JIRA_LIVE_TOKEN }}
+          SOVRAN_JIRA_LIVE_PROJECT: ${{ secrets.SOVRAN_JIRA_LIVE_PROJECT }}
+        run: cargo test --test live -- --nocapture
