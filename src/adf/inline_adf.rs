@@ -128,14 +128,13 @@ fn merge(nodes: Vec<Value>) -> Vec<Value> {
         if text.is_empty() {
             continue;
         }
-        if let Some(prev) = out.last_mut() {
-            if let Some(joined) = text_of(prev)
+        if let Some(prev) = out.last_mut()
+            && let Some(joined) = text_of(prev)
                 .filter(|_| marks_of(prev) == marks_of(&node))
                 .map(|prev_text| format!("{prev_text}{text}"))
-            {
-                prev["text"] = Value::String(joined);
-                continue;
-            }
+        {
+            prev["text"] = Value::String(joined);
+            continue;
         }
         out.push(node);
     }
@@ -214,14 +213,15 @@ fn trim_lines(nodes: Vec<Value>) -> Vec<Value> {
             line_start = true;
             continue;
         }
-        if line_start && !has_mark(&node, "code") {
-            if let Some(text) = text_of(&node) {
-                let trimmed = text.trim_start_matches([' ', '\t']).to_string();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                node["text"] = Value::String(trimmed);
+        if line_start
+            && !has_mark(&node, "code")
+            && let Some(text) = text_of(&node)
+        {
+            let trimmed = text.trim_start_matches([' ', '\t']).to_string();
+            if trimmed.is_empty() {
+                continue;
             }
+            node["text"] = Value::String(trimmed);
         }
         line_start = false;
         out.push(node);
