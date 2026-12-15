@@ -3,6 +3,7 @@
 //! confirmed by reading the parent back.
 
 use super::args::{self, assignee_property, labels_property, markdown_property, schema};
+use super::fields::{self, Extra};
 use super::summary;
 use super::{Failure, Outcome, run};
 use crate::adf::markdown_to_adf;
@@ -29,6 +30,10 @@ struct Args {
     parent: Option<String>,
     assignee: Option<String>,
     labels: Option<Vec<String>>,
+    priority: Option<String>,
+    due_date: Option<String>,
+    components: Option<Vec<String>>,
+    fix_versions: Option<Vec<String>>,
     raw: Option<bool>,
 }
 
@@ -44,13 +49,12 @@ impl Tool<AppContext> for CreateTool {
          issue. With `parent` and a type such as Story or Task, creates that type with \
          `parent` set (e.g. a Story under an Epic); Jira decides whether it allows the \
          pairing, and its error is returned if not. A sub-task type always needs `parent`. \
-         Confirms the parent took before reporting success. Returns the new key and its \
-         URL."
+         Confirms the parent took before reporting success. Can also set assignee, labels, \
+         priority, due date, components and fix versions. Returns the new key and its URL."
     }
 
     fn schema(&self) -> Value {
-        schema(
-            json!({
+        let mut properties = json!({
                 "summary": {"type": "string", "description": "The issue's title."},
                 "description": markdown_property("The body, in markdown."),
                 "type": {
@@ -72,11 +76,13 @@ impl Tool<AppContext> for CreateTool {
                                     with `type`, it is that type with this parent \
                                     (e.g. a Story under an Epic), if Jira allows it."
                 },
-                "assignee": assignee_property(),
+                "assignee": assignee_property(""),
                 "labels": labels_property(" to set")
-            }),
-            &["summary"],
-        )
+        });
+        for (name, property) in fields::properties(false) {
+            properties[name] = property;
+        }
+        schema(properties, &["summary"])
     }
 
     fn execute(
@@ -107,6 +113,13 @@ fn create(session: &Session, args: Args) -> Outcome {
         Some(parent) => Some(args::issue_key("parent", parent)?),
         None => None,
     };
+    let extra = Extra {
+        priority: args::optional(args.priority.as_deref()),
+        due_date: args::optional(args.due_date.as_deref()),
+        components: args.components.as_deref(),
+        fix_versions: args.fix_versions.as_deref(),
+    };
+    let due = extra.due_date(false)?;
 
     let types: IssueTypes = client.json(
         &format!("listing {project}'s issue types"),
@@ -139,6 +152,11 @@ fn create(session: &Session, args: Args) -> Outcome {
     if let Some(labels) = args.labels {
         fields.insert("labels".into(), json!(args::labels(labels)));
     }
+    let mut said = Vec::new();
+    if extra.needs_meta(false) {
+        let meta = resolve::createmeta(client, project, &issue_type.id, &issue_type.name)?;
+        said = extra.apply(&meta, due.as_ref(), false, &mut fields)?;
+    }
 
     let action = format!("creating the issue in {project}");
     let response: Value = client.json(
@@ -157,6 +175,10 @@ fn create(session: &Session, args: Args) -> Outcome {
     }
     if let Some(assignee) = &assignee {
         text.push_str(&format!(", assigned to {}", assignee.describe()));
+    }
+    if !said.is_empty() {
+        let said: Vec<String> = said.into_iter().map(|(_, text)| text).collect();
+        text.push_str(&format!(", with {}", said.join(", ")));
     }
     if args.raw.unwrap_or(false) {
         return Ok(summary::raw(&response));

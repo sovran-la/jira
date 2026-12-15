@@ -13,6 +13,7 @@ mod args;
 mod comment;
 mod create;
 mod edit;
+mod fields;
 pub mod gate;
 mod link;
 mod search;

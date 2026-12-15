@@ -1,17 +1,22 @@
 //! Turning what a person types into what Jira wants: an assignee into an
-//! account ID, an issue type name into a type, and a link phrase like
-//! `is blocked by` into a link type and which issue goes on which end.
+//! account ID, an issue type name into a type, a priority, component or
+//! version name into its ID, and a link phrase like `is blocked by` into a
+//! link type and which issue goes on which end.
 //!
-//! The assignee and issue type lookups live in their own files; the link
-//! relation, and the direction mapping the live suite must pin, is here.
+//! The assignee, issue type and field lookups live in their own files; the
+//! link relation, and the direction mapping the live suite must pin, is here.
 
 mod assignee;
+mod fields;
 mod issue_type;
 
 #[cfg(test)]
 mod tests;
 
 pub use assignee::{Assignee, USER_SEARCH_LIMIT, assignee, is_account_id};
+pub use fields::{
+    Allowed, CREATEMETA_PAGE, CREATEMETA_PAGES, FieldMeta, Label, createmeta, editmeta,
+};
 pub use issue_type::{DEFAULT_ISSUE_TYPE, issue_type};
 
 use super::error::Error;
