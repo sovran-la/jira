@@ -130,22 +130,39 @@ pub(crate) fn read_file(given: &Path) -> std::result::Result<(PathBuf, Vec<u8>),
             "{at} is {what}; only a regular file can be attached"
         )));
     }
-    let too_big = |size: u64| {
-        Failure::Message(format!(
-            "{at} is {}; sovran_jira attaches files of up to {}. Nothing was uploaded.",
-            summary::size(size),
-            summary::size(MAX_UPLOAD)
-        ))
-    };
     if metadata.len() > MAX_UPLOAD {
-        return Err(too_big(metadata.len()));
+        return Err(Failure::Message(format!(
+            "{at} is {}; sovran_jira attaches files of up to {}. Nothing was uploaded.",
+            summary::size(metadata.len()),
+            summary::size(MAX_UPLOAD)
+        )));
     }
-    let mut bytes = Vec::with_capacity(metadata.len() as usize);
-    std::fs::File::open(&resolved)
-        .and_then(|file| file.take(MAX_UPLOAD + 1).read_to_end(&mut bytes))
+    let file = std::fs::File::open(&resolved)
         .map_err(|err| Failure::Message(format!("Can't read {at}: {err}")))?;
-    if bytes.len() as u64 > MAX_UPLOAD {
-        return Err(too_big(bytes.len() as u64));
-    }
+    let bytes = read_capped(file, MAX_UPLOAD, &resolved)?;
     Ok((resolved, bytes))
+}
+
+/// Everything `reader` holds, refused if that is more than `max` bytes. The
+/// file at `at` was already checked to be no larger, so more means it grew
+/// while being read; at most `max + 1` bytes are read to find that out.
+pub(super) fn read_capped(
+    reader: impl Read,
+    max: u64,
+    at: &Path,
+) -> std::result::Result<Vec<u8>, Failure> {
+    let at = at.display();
+    let mut bytes = Vec::new();
+    reader
+        .take(max + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|err| Failure::Message(format!("Can't read {at}: {err}")))?;
+    if bytes.len() as u64 > max {
+        return Err(Failure::Message(format!(
+            "{at} grew past {} while it was being read, the most sovran_jira \
+             attaches. Nothing was uploaded.",
+            summary::size(max)
+        )));
+    }
+    Ok(bytes)
 }
