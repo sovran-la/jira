@@ -96,6 +96,7 @@ pub(crate) fn refusal(resolved: &Path, config_dir: &Path) -> String {
 
 /// Why `resolved` won't be uploaded: it is `entry`, an entry of
 /// `config_dir`, or under it, reached by another path.
+#[cfg(unix)]
 pub(crate) fn same_as(resolved: &Path, entry: &Path, config_dir: &Path) -> String {
     format!(
         "{} is {} (or inside it), reached by another path. That is in sovran_jira's \
@@ -109,6 +110,7 @@ pub(crate) fn same_as(resolved: &Path, entry: &Path, config_dir: &Path) -> Strin
 
 /// Why `resolved` won't be uploaded: `config_dir` exists but couldn't be
 /// checked, for `err`.
+#[cfg(unix)]
 pub(crate) fn unchecked(resolved: &Path, config_dir: &Path, err: &std::io::Error) -> String {
     format!(
         "{} wasn't attached: sovran_jira's config directory ({}) holds the Jira API token, \
@@ -169,5 +171,22 @@ mod identity {
             }
         }
         None
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::id;
+        use std::path::Path;
+
+        /// The device is part of the identity: the temp directory and `/dev`
+        /// (devfs on macOS, devtmpfs on Linux) are on different devices, so
+        /// an identity that dropped the device would make them compare equal
+        /// whenever their inode numbers did.
+        #[test]
+        fn test_the_identity_includes_the_device() {
+            let temp = id(&std::env::temp_dir()).unwrap();
+            let dev = id(Path::new("/dev")).unwrap();
+            assert_ne!(temp.0, dev.0, "temp {temp:?}, /dev {dev:?}");
+        }
     }
 }
