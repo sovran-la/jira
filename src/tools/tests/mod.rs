@@ -24,9 +24,11 @@ mod summary;
 mod transition;
 mod view;
 mod view_extras;
+mod watch;
 
 use super::{
     CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TOOL_NAMES, TransitionTool, ViewTool,
+    WatchTool,
 };
 use crate::config::Config;
 use crate::jira::fake::FakeJira;
@@ -60,6 +62,7 @@ pub(super) fn call(name: &str, args: Value, context: &AppContext) -> CallToolRes
         "jira_comment" => CommentTool.call(args, context),
         "jira_link" => LinkTool.call(args, context),
         "jira_transition" => TransitionTool.call(args, context),
+        "jira_watch" => WatchTool.call(args, context),
         other => panic!("no tool {other}"),
     }
 }
@@ -88,7 +91,7 @@ pub(super) fn err(result: CallToolResult) -> String {
     body
 }
 
-/// Valid arguments for each tool, for tests that run all seven.
+/// Valid arguments for each tool, for tests that run them all.
 pub(super) fn valid_args(name: &str) -> Value {
     use serde_json::json;
     match name {
@@ -99,6 +102,7 @@ pub(super) fn valid_args(name: &str) -> Value {
         "jira_comment" => json!({"key": "ENG-1", "body": "Hi"}),
         "jira_link" => json!({"from": "ENG-1", "relation": "blocks", "to": "ENG-2"}),
         "jira_transition" => json!({"key": "ENG-1"}),
+        "jira_watch" => json!({"key": "ENG-1", "action": "list"}),
         other => panic!("no tool {other}"),
     }
 }

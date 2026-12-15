@@ -12,7 +12,7 @@ const NOT_SET_UP: &str = "sovran_jira hasn't been set up on this computer yet. \
 Ask the user to run sovran_jira install in a terminal and follow the prompts, then try again.";
 
 #[test]
-fn test_serve_without_setup_lists_seven_tools_and_gates_calls() {
+fn test_serve_without_setup_lists_every_tool_and_gates_calls() {
     let home = TempHome::new("serve-it");
     let mut serve = Serve::start(&home.0);
 
@@ -66,7 +66,8 @@ fn test_serve_without_setup_lists_seven_tools_and_gates_calls() {
             "jira_link",
             "jira_search",
             "jira_transition",
-            "jira_view"
+            "jira_view",
+            "jira_watch"
         ]
     );
 

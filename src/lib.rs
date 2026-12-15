@@ -15,7 +15,7 @@
 //! | [`server`] | tool registration, and the stdio loop |
 //! | [`jira`] | the REST client, response shapes, and name lookups |
 //! | [`adf`] | markdown ↔ Atlassian Document Format |
-//! | [`tools`] | the seven `jira_*` tools |
+//! | [`tools`] | the `jira_*` tools |
 
 pub mod adf;
 pub mod config;

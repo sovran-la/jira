@@ -1,5 +1,6 @@
-//! The `jira_*` tools: search, view, create, edit, comment, link and
-//! transition, plus the "not set up" gate and the shared compact summaries.
+//! The `jira_*` tools: search, view, create, edit, comment, link,
+//! transition and watch, plus the "not set up" gate and the shared compact
+//! summaries.
 //!
 //! Every tool runs through [`run`]: the gate first (no request when nothing is
 //! set up), then its arguments, then its work. A tool's work returns the text
@@ -20,6 +21,7 @@ mod search;
 pub mod summary;
 mod transition;
 mod view;
+mod watch;
 
 #[cfg(test)]
 mod tests;
@@ -31,6 +33,7 @@ pub use link::LinkTool;
 pub use search::SearchTool;
 pub use transition::TransitionTool;
 pub use view::ViewTool;
+pub use watch::WatchTool;
 
 use crate::jira::resolve::ResolveError;
 use crate::jira::{Error, ErrorKind};
@@ -40,7 +43,7 @@ use serde_json::Value;
 use sml_mcps::{CallToolResult, Content, Server};
 
 /// Every tool this server advertises, in the order [`register_all`] adds them.
-pub const TOOL_NAMES: [&str; 7] = [
+pub const TOOL_NAMES: [&str; 8] = [
     "jira_search",
     "jira_view",
     "jira_create",
@@ -48,9 +51,10 @@ pub const TOOL_NAMES: [&str; 7] = [
     "jira_comment",
     "jira_link",
     "jira_transition",
+    "jira_watch",
 ];
 
-/// Register all seven tools on `server`.
+/// Register every tool in [`TOOL_NAMES`] on `server`.
 pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
     server.add_tool(SearchTool)?;
     server.add_tool(ViewTool)?;
@@ -59,6 +63,7 @@ pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
     server.add_tool(CommentTool)?;
     server.add_tool(LinkTool)?;
     server.add_tool(TransitionTool)?;
+    server.add_tool(WatchTool)?;
     Ok(())
 }
 
