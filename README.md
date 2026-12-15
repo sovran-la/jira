@@ -10,6 +10,44 @@ computer can use it.
   Server aren't supported.
 - Runs on **macOS** and **Linux**.
 
+## Why sovran_jira
+
+There are plenty of ways to point an AI assistant at Jira. This one is built
+around a few choices:
+
+- **Any MCP client, not one assistant.** It's a standard MCP server, so
+  Claude Desktop, Claude Code, Cursor, Codex, VS Code and Windsurf all get the
+  same tools. Switch assistants and nothing needs porting.
+- **One binary, nothing else to install.** No Python, Node, virtualenv or
+  package registry to reach. Homebrew or Cargo puts a single executable on
+  your machine, and that's all that runs.
+- **Setup that checks itself.** One command asks a few questions, checks your
+  token and every project before saving anything, and registers the server
+  with each MCP client it finds. No environment variables in your shell
+  profile, and no field IDs to look up.
+- **Markdown that survives the trip.** What the assistant writes becomes valid
+  Jira formatting, including nested lists, task lists, tables, code, quotes,
+  rules, strikethrough and line breaks. What Jira holds comes back as
+  markdown, and Jira-only blocks such as panels keep their text. It's tested
+  against documents captured from real Jira, and a live suite runs every tool
+  against a real site.
+- **Careful with your account.** The token stays in a file only you can read,
+  and the assistant never sees it. Deleting an issue or an attachment needs
+  your confirmation in a dialog the assistant can't answer for you. It won't
+  upload its own token file, even if told to.
+- **Light on context.** Search returns one line per issue, an issue shows only
+  the fields that are set, and raw JSON is there when the assistant asks for
+  it.
+- **Nothing phones home.** The only server it talks to is your Jira site. No
+  telemetry.
+
+It also leaves some things out on purpose. Sprints, story points and custom
+fields are set up differently on every site, so supporting them means
+configuration someone has to keep up; worklogs matter mostly to teams that
+bill time. Jira Data Center and Server, and more than one site at once, are
+out too. If your work depends on those, this isn't the tool for that part of
+it.
+
 ## Install
 
 ### Homebrew
