@@ -3,7 +3,8 @@
 Before 1.0, versioning is `0.BREAKING.FEATUREORFIX`. Compatible additions and
 fixes increment the last component; breaking changes increment the middle one
 and reset the last to zero. A change counts as breaking by its effect on
-existing users and their configs, not by its intent.
+existing users, their configs, and code that uses the crate as a library,
+not by its intent.
 
 To release, set `version` in `Cargo.toml` (and the version pinned in
 `src/lib.rs`'s test) and add its section here in the same pull request, then
@@ -49,6 +50,9 @@ downloaded attachments go.
   `~/Downloads/sovran_jira`, and keeps the answer as `download_dir` in
   `~/.sovran/jira/config.toml`. A setup from 0.1, without it, uses that
   default.
+- For code that uses the crate as a library: `config::Config`,
+  `jira::Request`, `jira::issues::IssueFields` and `setup::Setup` gained
+  fields, so struct literals of them need updating.
 
 ## 0.1.1
 
