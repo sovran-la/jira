@@ -24,6 +24,7 @@ fn config() -> Config {
         email: "you@acme.com".into(),
         default_project: "ENG".into(),
         projects: vec!["ENG".into(), "OPS".into()],
+        download_dir: None,
     }
 }
 

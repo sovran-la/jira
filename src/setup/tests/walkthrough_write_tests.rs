@@ -14,9 +14,9 @@ fn files(paths: &Paths) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
 }
 
 /// A previous install: the happy config and token on disk.
-fn installed(dir: &TestDir) -> Paths {
+pub(super) fn installed(dir: &TestDir) -> Paths {
     let paths = dir.paths();
-    expected_config().save(&paths).unwrap();
+    expected_config(&paths).save(&paths).unwrap();
     secret::write(&paths, TOKEN).unwrap();
     paths
 }
@@ -35,6 +35,7 @@ fn test_declining_the_recap_writes_nothing() {
         walk.result
     );
     assert!(!paths.dir().exists(), "nothing may be written");
+    assert!(!home_for(&paths).exists(), "not even the download folder");
     assert!(
         Stop::Declined.to_string().contains("Nothing was changed"),
         "the user is told"
@@ -49,7 +50,7 @@ fn test_declining_on_rerun_leaves_both_files_as_they_were() {
     let fake = FakeJira::new();
     script_happy(&fake);
     // A new site name, a new token and new projects, then no.
-    let lines = format!("{SITE}\n\n\nENG, OPS\n1\nn\n");
+    let lines = format!("{SITE}\n\n\nENG, OPS\n1\n\nn\n");
     let walk = walk(&fake, &paths, &lines, &["a-new-token"], &[]);
     assert!(matches!(walk.result, Err(Stop::Declined)));
     assert_eq!(files(&paths), before);
@@ -58,14 +59,15 @@ fn test_declining_on_rerun_leaves_both_files_as_they_were() {
 #[test]
 fn test_end_of_input_at_every_stage_writes_nothing() {
     // Each prefix of the happy script ends at a different prompt.
-    let stages: [(&str, &str, &[&str]); 7] = [
+    let stages: [(&str, &str, &[&str]); 8] = [
         ("site", "", &[]),
         ("email", "acme\n", &[]),
         ("token", "acme\nyou@acme.com\n", &[]),
         ("confirm", "acme\nyou@acme.com\n", &[TOKEN]),
         ("projects", "acme\nyou@acme.com\n\n", &[TOKEN]),
         ("default", "acme\nyou@acme.com\n\nENG, OPS\n", &[TOKEN]),
-        ("recap", "acme\nyou@acme.com\n\nENG, OPS\n2\n", &[TOKEN]),
+        ("downloads", "acme\nyou@acme.com\n\nENG, OPS\n2\n", &[TOKEN]),
+        ("recap", "acme\nyou@acme.com\n\nENG, OPS\n2\n\n", &[TOKEN]),
     ];
     for (stage, lines, tokens) in stages {
         let dir = TestDir::new("setup-eof");
@@ -78,6 +80,10 @@ fn test_end_of_input_at_every_stage_writes_nothing() {
             other => panic!("{stage}: {other:?}"),
         }
         assert!(!paths.dir().exists(), "{stage}: nothing may be written");
+        assert!(
+            !home_for(&paths).exists(),
+            "{stage}: no download folder either"
+        );
         if stage == "site" {
             assert!(fake.requests().is_empty(), "no request before a site");
         }
@@ -103,8 +109,9 @@ fn test_rerun_with_enter_everywhere_changes_nothing_and_still_verifies() {
     let before = files(&paths);
     let fake = FakeJira::new();
     script_happy(&fake);
-    // Site, email, token (hidden), confirm, projects, default, recap.
-    let walk = walk(&fake, &paths, "\n\n\n\n\n\n", &[""], &[]);
+    // Site, email, token (hidden), confirm, projects, default, downloads,
+    // recap.
+    let walk = walk(&fake, &paths, "\n\n\n\n\n\n\n", &[""], &[]);
     walk.result.unwrap();
     assert_eq!(files(&paths), before, "same config and token");
 
@@ -144,7 +151,7 @@ fn test_rerun_changing_only_the_token_rewrites_only_the_token() {
     let (config_before, _) = files(&paths);
     let fake = FakeJira::new();
     script_happy(&fake);
-    let walk = walk(&fake, &paths, "\n\n\n\n\n\n", &["new-token-42"], &[]);
+    let walk = walk(&fake, &paths, "\n\n\n\n\n\n\n", &["new-token-42"], &[]);
     walk.result.unwrap();
     assert_eq!(files(&paths).0, config_before);
     assert_eq!(
@@ -162,7 +169,7 @@ fn test_rerun_changing_the_projects_rewrites_just_those() {
     myself(&fake, "Ada Lovelace", Some(EMAIL));
     key(&fake, "ENG", "Engineering");
     perms(&fake, "ENG", true, true);
-    let walk = walk(&fake, &paths, "\n\n\nENG\n\n", &[""], &[]);
+    let walk = walk(&fake, &paths, "\n\n\nENG\n\n\n", &[""], &[]);
     walk.result.unwrap();
     let config = Config::load(&paths).unwrap().unwrap();
     assert_eq!(config.projects, ["ENG"]);
@@ -181,7 +188,7 @@ fn test_a_loose_saved_token_is_not_offered_and_gets_replaced_0600() {
     std::fs::set_permissions(paths.token_file(), loose).unwrap();
     let fake = FakeJira::new();
     script_happy(&fake);
-    let walk = walk(&fake, &paths, "\n\n\n\n\n\n", &["fresh-token"], &[]);
+    let walk = walk(&fake, &paths, "\n\n\n\n\n\n\n", &["fresh-token"], &[]);
     walk.result.unwrap();
     assert!(walk.out.contains("chmod 600"), "{}", walk.out);
     assert!(!walk.out.contains("keep the saved one"), "{}", walk.out);
@@ -206,7 +213,7 @@ fn test_an_unreadable_config_is_mentioned_and_replaced() {
         !walk.out.contains(&format!("[{SITE}]")),
         "no defaults from it"
     );
-    assert_eq!(Config::load(&paths).unwrap(), Some(expected_config()));
+    assert_eq!(Config::load(&paths).unwrap(), Some(expected_config(&paths)));
 }
 
 #[test]

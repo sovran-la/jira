@@ -73,6 +73,7 @@ impl Live {
             email: env.email.clone(),
             default_project: env.project.clone(),
             projects: vec![env.project.clone()],
+            download_dir: None,
         };
         Some(Self {
             context: AppContext::ready(config, client.clone()),
@@ -93,6 +94,7 @@ impl Live {
             email: self.email.clone(),
             default_project: self.project.clone(),
             projects: vec![self.project.clone()],
+            download_dir: None,
         };
         (AppContext::ready(config, client.clone()), client)
     }

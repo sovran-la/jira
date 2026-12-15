@@ -6,7 +6,7 @@ use crate::setup::tests::walkthrough_tests::expected_config;
 
 fn installed(dir: &TestDir) -> Paths {
     let paths = dir.paths();
-    expected_config().save(&paths).unwrap();
+    expected_config(&paths).save(&paths).unwrap();
     secret::write(&paths, TOKEN).unwrap();
     paths
 }

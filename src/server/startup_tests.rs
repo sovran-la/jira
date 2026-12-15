@@ -39,6 +39,7 @@ fn test_a_stalled_site_falls_back_to_keys_within_the_startup_timeout() {
         email: "you@acme.com".into(),
         default_project: "ENG".into(),
         projects: vec!["ENG".into(), "OPS".into()],
+        download_dir: None,
     }
     .save(&paths)
     .unwrap();
@@ -94,6 +95,7 @@ fn test_startup_with_a_setup_described_it() {
         email: "you@acme.com".into(),
         default_project: "OPS".into(),
         projects: vec!["ENG".into(), "OPS".into()],
+        download_dir: None,
     };
     config.save(&paths).unwrap();
     secret::write(&paths, "t").unwrap();

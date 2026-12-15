@@ -205,6 +205,7 @@ fn test_token_and_config_share_the_directory() {
         email: "you@acme.com".into(),
         default_project: "ENG".into(),
         projects: vec!["ENG".into()],
+        download_dir: None,
     };
     config.save(&paths).unwrap();
     assert_eq!(TestDir::names_in(paths.dir()), vec!["config.toml", "token"]);

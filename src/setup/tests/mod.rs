@@ -2,6 +2,7 @@
 //! token queue, and canned Jira replies.
 
 mod account_tests;
+mod downloads_tests;
 mod hooks_tests;
 mod lockout_tests;
 mod projects_lookup_tests;
@@ -84,10 +85,12 @@ pub(super) fn walk(
         fake.client()
     };
     let clients: Vec<String> = clients.iter().map(|c| c.to_string()).collect();
+    let home = home_for(paths);
     let setup = Setup {
         paths,
         connect: &connect,
         clients: &clients,
+        home: &home,
     };
     let mut input = Cursor::new(lines.as_bytes().to_vec());
     let mut out = Vec::new();
@@ -97,6 +100,17 @@ pub(super) fn walk(
         out: String::from_utf8(out).expect("utf-8 output"),
         connects: connects.into_inner(),
     }
+}
+
+/// The home directory a walkthrough over `paths` uses: `home`, next to the
+/// state directory inside the test's own scratch directory, so the default
+/// download folder is never the real `~/Downloads`.
+pub(super) fn home_for(paths: &Paths) -> std::path::PathBuf {
+    paths
+        .dir()
+        .parent()
+        .expect("the state directory has a parent")
+        .join("home")
 }
 
 pub(super) fn cloud(fake: &FakeJira) {
