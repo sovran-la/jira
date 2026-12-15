@@ -51,6 +51,11 @@ impl Stub {
         Self { url, seen }
     }
 
+    /// A request already received, without waiting.
+    pub fn try_seen(&self) -> Option<Seen> {
+        self.seen.try_recv().ok()
+    }
+
     /// The next request, within [`DEADLINE`].
     pub fn seen(&self) -> Seen {
         self.seen

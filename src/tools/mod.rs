@@ -1,6 +1,7 @@
 //! The `jira_*` tools: search, view, create, edit, comment, link,
-//! transition and watch, plus the "not set up" gate and the shared compact
-//! summaries.
+//! transition, watch and delete, plus the "not set up" gate and the shared
+//! compact summaries. A delete is confirmed by the user through
+//! [`confirm`], never by the model.
 //!
 //! Every tool runs through [`run`]: the gate first (no request when nothing is
 //! set up), then its arguments, then its work. A tool's work returns the text
@@ -12,7 +13,9 @@
 
 mod args;
 mod comment;
+pub mod confirm;
 mod create;
+mod delete;
 mod edit;
 mod fields;
 pub mod gate;
@@ -28,6 +31,7 @@ mod tests;
 
 pub use comment::CommentTool;
 pub use create::CreateTool;
+pub use delete::DeleteTool;
 pub use edit::EditTool;
 pub use link::LinkTool;
 pub use search::SearchTool;
@@ -43,7 +47,7 @@ use serde_json::Value;
 use sml_mcps::{CallToolResult, Content, Server};
 
 /// Every tool this server advertises, in the order [`register_all`] adds them.
-pub const TOOL_NAMES: [&str; 8] = [
+pub const TOOL_NAMES: [&str; 9] = [
     "jira_search",
     "jira_view",
     "jira_create",
@@ -52,7 +56,11 @@ pub const TOOL_NAMES: [&str; 8] = [
     "jira_link",
     "jira_transition",
     "jira_watch",
+    "jira_delete",
 ];
+
+/// The tools that can delete, and so carry `destructiveHint`.
+pub const DESTRUCTIVE: [&str; 1] = ["jira_delete"];
 
 /// Register every tool in [`TOOL_NAMES`] on `server`.
 pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
@@ -64,6 +72,7 @@ pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
     server.add_tool(LinkTool)?;
     server.add_tool(TransitionTool)?;
     server.add_tool(WatchTool)?;
+    server.add_tool(DeleteTool)?;
     Ok(())
 }
 

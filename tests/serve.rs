@@ -62,6 +62,7 @@ fn test_serve_without_setup_lists_every_tool_and_gates_calls() {
         [
             "jira_comment",
             "jira_create",
+            "jira_delete",
             "jira_edit",
             "jira_link",
             "jira_search",

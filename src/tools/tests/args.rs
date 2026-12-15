@@ -6,8 +6,8 @@ use crate::jira::fake::FakeJira;
 use crate::server::AppContext;
 use crate::tools::args::{issue_key, project_key};
 use crate::tools::{
-    CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TOOL_NAMES, TransitionTool, ViewTool,
-    WatchTool,
+    CommentTool, CreateTool, DeleteTool, EditTool, LinkTool, SearchTool, TOOL_NAMES,
+    TransitionTool, ViewTool, WatchTool,
 };
 use serde_json::{Value, json};
 use sml_mcps::Tool;
@@ -50,6 +50,7 @@ fn test_missing_required_arguments_are_refused() {
         ("jira_link", "relation"),
         ("jira_transition", "key"),
         ("jira_watch", "action"),
+        ("jira_delete", "key"),
     ] {
         let mut args = valid_args(name);
         args.as_object_mut().unwrap().remove(missing);
@@ -170,12 +171,13 @@ fn tools() -> Vec<Box<dyn Tool<AppContext>>> {
         Box::new(LinkTool),
         Box::new(TransitionTool),
         Box::new(WatchTool),
+        Box::new(DeleteTool),
     ]
 }
 
 #[test]
 fn test_every_schema_describes_every_argument_and_allows_no_others() {
-    let expected: [(&str, &[&str], &[&str]); 8] = [
+    let expected: [(&str, &[&str], &[&str]); 9] = [
         ("jira_search", &["jql", "limit", "fields", "raw"], &["jql"]),
         ("jira_view", &["key", "comments", "raw"], &["key"]),
         (
@@ -224,6 +226,7 @@ fn test_every_schema_describes_every_argument_and_allows_no_others() {
             &["key", "action", "user", "raw"],
             &["key", "action"],
         ),
+        ("jira_delete", &["key", "include_subtasks", "raw"], &["key"]),
     ];
     let tools = tools();
     assert_eq!(tools.len(), expected.len());

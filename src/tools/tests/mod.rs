@@ -4,9 +4,12 @@
 mod args;
 mod assignee;
 mod comment;
+pub(super) mod confirmer;
 mod create;
 mod create_errors;
 mod create_parent;
+mod delete;
+mod delete_outcomes;
 mod due_date;
 mod edit;
 mod errors;
@@ -27,12 +30,13 @@ mod view_extras;
 mod watch;
 
 use super::{
-    CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TOOL_NAMES, TransitionTool, ViewTool,
-    WatchTool,
+    CommentTool, CreateTool, DeleteTool, EditTool, LinkTool, SearchTool, TOOL_NAMES,
+    TransitionTool, ViewTool, WatchTool,
 };
 use crate::config::Config;
 use crate::jira::fake::FakeJira;
 use crate::server::AppContext;
+use confirmer::Scripted;
 use serde_json::Value;
 use sml_mcps::{CallToolResult, Content};
 
@@ -63,6 +67,7 @@ pub(super) fn call(name: &str, args: Value, context: &AppContext) -> CallToolRes
         "jira_link" => LinkTool.call(args, context),
         "jira_transition" => TransitionTool.call(args, context),
         "jira_watch" => WatchTool.call(args, context),
+        "jira_delete" => DeleteTool.call(args, context, &Scripted::declining()),
         other => panic!("no tool {other}"),
     }
 }
@@ -103,6 +108,7 @@ pub(super) fn valid_args(name: &str) -> Value {
         "jira_link" => json!({"from": "ENG-1", "relation": "blocks", "to": "ENG-2"}),
         "jira_transition" => json!({"key": "ENG-1"}),
         "jira_watch" => json!({"key": "ENG-1", "action": "list"}),
+        "jira_delete" => json!({"key": "ENG-1"}),
         other => panic!("no tool {other}"),
     }
 }

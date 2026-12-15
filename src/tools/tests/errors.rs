@@ -42,6 +42,7 @@ pub(super) fn first_call(name: &str) -> (Method, &'static str, &'static str) {
             "/rest/api/3/issue/ENG-1/watchers",
             "listing ENG-1's watchers",
         ),
+        "jira_delete" => (Method::Get, "/rest/api/3/issue/ENG-1", "reading ENG-1"),
         other => panic!("{other}"),
     }
 }
