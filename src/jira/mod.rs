@@ -10,6 +10,7 @@
 //! | [`Client`] | the logic over any transport: 429 retry, [`Error`] mapping, JSON |
 //! | [`types`] | response shapes |
 //! | [`issues`] | issue-level response shapes the tools read |
+//! | [`attachments`] | attachment and watcher shapes |
 //! | [`resolve`] | assignee, issue type and link relation lookups |
 //!
 //! ```no_run
@@ -23,11 +24,13 @@
 //! ```
 
 mod api;
+pub mod attachments;
 mod client;
 mod error;
 pub mod fake;
 mod http;
 pub mod issues;
+mod multipart;
 pub mod resolve;
 mod transport;
 pub mod types;
@@ -39,5 +42,7 @@ pub use client::{
 pub use error::{
     Error, ErrorKind, FORBIDDEN, MAYBE_APPLIED_ANONYMOUSLY, SIGN_IN_LOCKED, TOKEN_REJECTED,
 };
-pub use http::{CALL_TIMEOUT, CONNECT_TIMEOUT, HttpJira, basic_auth};
-pub use transport::{API_PREFIX, Jira, Method, Request, Response, TransportError};
+pub use http::{CALL_TIMEOUT, CONNECT_TIMEOUT, HttpJira, TRANSFER_TIMEOUT, basic_auth};
+pub use transport::{
+    API_PREFIX, FilePart, Jira, Method, Request, Response, TransportError, sink_failed,
+};

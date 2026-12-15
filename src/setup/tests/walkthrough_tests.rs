@@ -14,16 +14,24 @@ pub(super) fn script_happy(fake: &FakeJira) {
     perms(fake, "OPS", true, true);
 }
 
-/// Site, email, confirm, projects, default, recap.
-pub(super) const HAPPY: &str = "acme\nyou@acme.com\n\nENG, OPS\n2\n\n";
+/// Site, email, confirm, projects, default, download folder, recap.
+pub(super) const HAPPY: &str = "acme\nyou@acme.com\n\nENG, OPS\n2\n\n\n";
 
-pub(super) fn expected_config() -> Config {
+/// What [`HAPPY`] saves for a walkthrough over `paths`: the download folder
+/// is the default under the test's own home (see [`home_for`]).
+pub(super) fn expected_config(paths: &Paths) -> Config {
     Config {
         site: SITE.into(),
         email: EMAIL.into(),
         default_project: "OPS".into(),
         projects: vec!["ENG".into(), "OPS".into()],
+        download_dir: Some(default_dir(paths).to_string_lossy().into_owned()),
     }
+}
+
+/// `<test home>/Downloads/sovran_jira`.
+pub(super) fn default_dir(paths: &Paths) -> std::path::PathBuf {
+    crate::config::default_download_dir(&home_for(paths))
 }
 
 #[cfg(unix)]
@@ -41,7 +49,7 @@ fn test_a_first_install_saves_the_config_and_token() {
     let walk = walk(&fake, &paths, HAPPY, &[TOKEN], &["Claude Code", "Cursor"]);
     walk.result.unwrap();
 
-    assert_eq!(Config::load(&paths).unwrap(), Some(expected_config()));
+    assert_eq!(Config::load(&paths).unwrap(), Some(expected_config(&paths)));
     assert_eq!(crate::secret::read(&paths).unwrap().as_deref(), Some(TOKEN));
     let config_text = std::fs::read_to_string(paths.config_file()).unwrap();
     assert!(!config_text.contains(TOKEN), "{config_text}");
@@ -98,15 +106,19 @@ fn test_the_recap_shows_everything_but_the_token() {
         &["Claude Code", "Cursor"],
     );
     walk.result.unwrap();
-    let recap = "Ready to save:\n\
+    let recap = format!(
+        "Ready to save:\n\
         \x20 Site:          https://acme.atlassian.net\n\
         \x20 Signed in as:  Ada Lovelace (you@acme.com)\n\
         \x20 Projects:      ENG - Engineering\n\
         \x20                OPS - Operations (default)\n\
+        \x20 Downloads:     {}\n\
         \x20 MCP clients:   Claude Code, Cursor\n\
         \n\
-        Save this and add sovran_jira to those MCP clients? [Y/n] ";
-    assert!(walk.out.contains(recap), "{}", walk.out);
+        Save this and add sovran_jira to those MCP clients? [Y/n] ",
+        default_dir(&dir.paths()).display()
+    );
+    assert!(walk.out.contains(&recap), "{}", walk.out);
     assert!(walk.out.contains("Saved "), "{}", walk.out);
 }
 
@@ -192,7 +204,7 @@ fn test_a_401_then_success_carries_on_to_the_projects() {
     myself(&fake, "Ada Lovelace", Some(EMAIL));
     key(&fake, "ENG", "Engineering");
     perms(&fake, "ENG", true, true);
-    let lines = format!("acme\n{EMAIL}\n\n\nENG\n\n");
+    let lines = format!("acme\n{EMAIL}\n\n\nENG\n\n\n");
     let walk = walk(&fake, &paths, &lines, &["wrong", TOKEN], &[]);
     walk.result.unwrap();
     assert_eq!(crate::secret::read(&paths).unwrap().as_deref(), Some(TOKEN));

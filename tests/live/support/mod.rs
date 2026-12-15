@@ -3,24 +3,30 @@
 //! straight from Jira, and polling for Jira's eventually consistent search.
 
 mod cleanup;
+mod confirm;
 mod env;
 mod recover;
 #[cfg(test)]
 mod recover_tests;
+mod scratch;
 #[cfg(test)]
 mod tests;
 
 pub use cleanup::Cleanup;
+pub use confirm::Answer;
 pub use env::Env;
 pub use recover::{find_created, matching_keys, record_created, run_jql, search_all};
+pub use scratch::Scratch;
 
 use serde_json::Value;
 use sml_mcps::{CallToolResult, Content};
 use sovran_jira::config::Config;
 use sovran_jira::jira::{Client, HttpJira, Request};
 use sovran_jira::server::AppContext;
+use sovran_jira::tools::confirm::Confirm;
 use sovran_jira::tools::{
-    CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TransitionTool, ViewTool,
+    AttachTool, AttachmentTool, CommentTool, CreateTool, DeleteTool, EditTool, LinkTool,
+    SearchTool, TransitionTool, ViewTool, WatchTool,
 };
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -52,6 +58,8 @@ pub struct Live {
     /// Declared after `client` and `context` so it drops after them; it
     /// holds its own client.
     pub cleanup: Cleanup,
+    /// Local files: what tests upload, and `download_dir`.
+    pub scratch: Scratch,
     email: String,
     test: String,
 }
@@ -68,13 +76,16 @@ impl Live {
             }
         };
         let client = Client::new(HttpJira::new(&env.site, &env.email, &env.token));
+        let scratch = Scratch::new(test);
         let config = Config {
             site: env.site.clone(),
             email: env.email.clone(),
             default_project: env.project.clone(),
             projects: vec![env.project.clone()],
+            download_dir: Some(scratch.downloads().to_string_lossy().into_owned()),
         };
         Some(Self {
+            scratch,
             context: AppContext::ready(config, client.clone()),
             cleanup: Cleanup::new(client.clone()),
             client,
@@ -93,6 +104,7 @@ impl Live {
             email: self.email.clone(),
             default_project: self.project.clone(),
             projects: vec![self.project.clone()],
+            download_dir: Some(self.scratch.downloads().to_string_lossy().into_owned()),
         };
         (AppContext::ready(config, client.clone()), client)
     }
@@ -102,9 +114,15 @@ impl Live {
         format!("{PREFIX} {}] {}: {what}", run_id(), self.test)
     }
 
-    /// Call tool `name` the way the server does.
+    /// Call tool `name` the way the server does, from a client that can't
+    /// confirm (so nothing is ever deleted by it).
     pub fn call(&self, name: &str, args: Value) -> CallToolResult {
         call(name, args, &self.context)
+    }
+
+    /// Call tool `name` with `answer` at the confirmation dialog.
+    pub fn call_answering(&self, name: &str, args: Value, answer: &Answer) -> CallToolResult {
+        call_with(name, args, &self.context, answer)
     }
 
     /// `jira_create` with `args`, recording the new key for cleanup before
@@ -159,8 +177,19 @@ impl Live {
     }
 }
 
-/// Call tool `name` with `args` against `context`.
+/// Call tool `name` with `args` against `context`, from a client that
+/// can't confirm.
 pub fn call(name: &str, args: Value, context: &AppContext) -> CallToolResult {
+    call_with(name, args, context, &Answer::unable())
+}
+
+/// Call tool `name` with `args` against `context`, `confirm` answering.
+pub fn call_with(
+    name: &str,
+    args: Value,
+    context: &AppContext,
+    confirm: &dyn Confirm,
+) -> CallToolResult {
     match name {
         "jira_search" => SearchTool.call(args, context),
         "jira_view" => ViewTool.call(args, context),
@@ -169,6 +198,10 @@ pub fn call(name: &str, args: Value, context: &AppContext) -> CallToolResult {
         "jira_comment" => CommentTool.call(args, context),
         "jira_link" => LinkTool.call(args, context),
         "jira_transition" => TransitionTool.call(args, context),
+        "jira_watch" => WatchTool.call(args, context),
+        "jira_attach" => AttachTool.call(args, context),
+        "jira_attachment" => AttachmentTool::default().call(args, context, confirm),
+        "jira_delete" => DeleteTool.call(args, context, confirm),
         other => panic!("no tool {other}"),
     }
 }

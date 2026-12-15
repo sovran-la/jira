@@ -1,12 +1,14 @@
-//! The whole `install` conversation, steps 1 to 5, over any terminal, client
-//! factory and state directory. Nothing is written until the recap gets a yes.
+//! The whole `install` conversation, steps 1 to 5 with the download folder
+//! after the projects, over any terminal, client factory, state directory
+//! and home directory. Nothing is written until the recap gets a yes.
 
 use super::prompt::{HiddenInput, Prompt, Stop};
 use super::save::save;
-use super::{Connect, account, projects, site};
+use super::{Connect, account, downloads, projects, site};
 use crate::config::{Config, Paths};
 use crate::secret;
 use std::io::{BufRead, Write};
+use std::path::Path;
 
 /// What the walkthrough runs against.
 pub struct Setup<'a> {
@@ -16,6 +18,9 @@ pub struct Setup<'a> {
     pub connect: &'a Connect<'a>,
     /// Names of the MCP clients the harness will write entries into.
     pub clients: &'a [String],
+    /// The home directory: `~` in answers, and where the default download
+    /// folder, `~/Downloads/sovran_jira`, is.
+    pub home: &'a Path,
 }
 
 /// Run the walkthrough. `Ok` means the config and token were written and the
@@ -54,11 +59,16 @@ pub fn run(
     };
     let chosen = projects::ask(&mut prompt, &client, &keys, default)?;
 
+    prompt.say("")?;
+    let current_downloads = config.as_ref().and_then(|c| c.download_dir.as_deref());
+    let download_dir = downloads::ask(&mut prompt, setup.home, current_downloads)?;
+
     let new_config = Config {
         site,
         email: account.credentials.email.clone(),
         default_project: chosen.default.clone(),
         projects: chosen.projects.iter().map(|p| p.key.clone()).collect(),
+        download_dir: Some(download_dir.to_string_lossy().into_owned()),
     };
     recap(&mut prompt, &new_config, &account, &chosen, setup.clients)?;
     let question = if setup.clients.is_empty() {
@@ -129,6 +139,9 @@ fn recap(
             "  {heading:<14} {}{mark}",
             projects::label(project)
         ))?;
+    }
+    if let Some(dir) = &config.download_dir {
+        prompt.say(format!("  Downloads:     {dir}"))?;
     }
     let clients = if clients.is_empty() {
         "none found on this machine".to_string()

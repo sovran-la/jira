@@ -9,7 +9,7 @@
 //! is limited to this run, so even a regression here can't get another
 //! issue deleted.
 
-use crate::support::{Live, call, ok, record_created, run_jql, text};
+use crate::support::{Answer, Live, call_with, ok, record_created, run_jql, text};
 use serde_json::json;
 use sovran_jira::jira::{ErrorKind, TOKEN_REJECTED};
 
@@ -30,6 +30,13 @@ fn test_a_wrong_token_is_the_rerun_install_reply_from_every_tool() {
     let err = client.myself().expect_err("a wrong token must not sign in");
     assert_eq!(err.kind, ErrorKind::Unauthorized);
 
+    let watchers_before = live.get(&sovran_jira::jira::Request::get(format!(
+        "/rest/api/3/issue/{key}/watchers"
+    )))["watchCount"]
+        .clone();
+    let upload = live.scratch.path().join("must-not-upload.txt");
+    std::fs::write(&upload, "must not land").unwrap();
+    let upload = upload.to_str().unwrap().to_string();
     let must_not_exist = live.summary("must not exist");
     let calls = [
         ("jira_search", json!({"jql": run_jql(&live.project)})),
@@ -46,9 +53,15 @@ fn test_a_wrong_token_is_the_rerun_install_reply_from_every_tool() {
         ),
         ("jira_transition", json!({"key": key})),
         ("jira_transition", json!({"key": key, "to": "Done"})),
+        ("jira_watch", json!({"key": key, "action": "list"})),
+        ("jira_watch", json!({"key": key, "action": "remove"})),
+        ("jira_attach", json!({"key": key, "path": upload})),
+        ("jira_attachment", json!({"key": key, "action": "list"})),
+        // Even a user who says yes deletes nothing without a valid token.
+        ("jira_delete", json!({"key": key})),
     ];
     for (name, args) in calls {
-        let result = call(name, args, &context);
+        let result = call_with(name, args, &context, &Answer::yes());
         let reply = text(&result);
         // Should a create ever get through, it is still this run's to delete:
         // by the key its reply names, or else by its exact summary.
@@ -61,7 +74,10 @@ fn test_a_wrong_token_is_the_rerun_install_reply_from_every_tool() {
     }
 
     // Nothing the wrong token tried took effect.
-    let fields = live.issue(&key, "summary,comment,issuelinks,status")["fields"].clone();
+    let fields =
+        live.issue(&key, "summary,comment,issuelinks,status,attachment,watches")["fields"].clone();
+    assert_eq!(fields["attachment"], json!([]));
+    assert_eq!(fields["watches"]["watchCount"], watchers_before);
     assert_eq!(
         fields["summary"],
         live.summary("wrong token target").as_str()

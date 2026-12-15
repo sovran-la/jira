@@ -59,7 +59,11 @@ confirm at the end.
    name (`Engineering`), separated by commas. If you name more than one, you
    pick a default. The assistant uses the default when you don't name a
    project.
-5. **Confirm.** You see a summary of everything, plus the MCP clients found on
+5. **A download folder.** Where attachments you ask the assistant to
+   download are saved. Press Enter for `~/Downloads/sovran_jira`. Each
+   issue's files go in a folder named after the issue, like
+   `~/Downloads/sovran_jira/ENG-123/`.
+6. **Confirm.** You see a summary of everything, plus the MCP clients found on
    your computer. Say yes and it's done.
 
 Restart your MCP clients afterwards so they pick up the new server.
@@ -88,25 +92,38 @@ Ask your assistant in plain language, for example:
 - *"Add a sub-task to ENG-123 for writing the tests."*
 - *"Mark ENG-123 as blocking ENG-130."*
 - *"Move ENG-123 to In Review."*
+- *"Make ENG-123 high priority, due on the 15th of January."*
+- *"Attach ~/Desktop/crash.log to ENG-123."*
 
 | Tool | What it does |
 |---|---|
 | `jira_search` | Finds issues with a JQL query, one line per issue. |
-| `jira_view` | Shows an issue: status, assignee, parent, links, description and recent comments. |
-| `jira_create` | Creates an issue from a markdown description. With a parent, it creates a sub-task, or a Story or Task under an Epic. |
-| `jira_edit` | Changes the summary, description, assignee or labels. |
+| `jira_view` | Shows an issue: status, priority, assignee, parent, due date, components, fix versions, watchers, links, attachments, description and recent comments. |
+| `jira_create` | Creates an issue from a markdown description, with a priority, due date, components and fix versions if you like. With a parent, it creates a sub-task, or a Story or Task under an Epic. |
+| `jira_edit` | Changes the summary, description, assignee (or unassigns), labels, priority, due date, components or fix versions. |
 | `jira_comment` | Adds a comment, written in markdown. |
 | `jira_link` | Links two issues: "blocks", "relates to", "duplicates" and the like. |
 | `jira_transition` | Moves an issue to a new status by name, or lists the statuses it can move to. |
+| `jira_watch` | Lists an issue's watchers, or adds or removes one (you, by default). |
+| `jira_attach` | Uploads a file from your computer to an issue, up to 25 MB. |
+| `jira_attachment` | Lists an issue's attachments, downloads one (up to 100 MB) to your download folder, or deletes one. |
+| `jira_delete` | Deletes an issue, and its sub-tasks only if asked. |
 
 Descriptions and comments are written in markdown and converted to Jira's
 format, so headings, lists, code blocks, tables and links all come through.
 Issue keys from your configured projects become Jira links.
 
 Each MCP client decides whether to ask you before the assistant uses a tool.
-Reading doesn't change anything, but creating, editing, commenting, linking
-and moving issues change your team's Jira, so you may want to keep the
+Reading doesn't change anything, but creating, editing, commenting, linking,
+moving and attaching change your team's Jira, so you may want to keep the
 approval prompts on.
+
+Deleting an issue or an attachment always asks you, whatever the client's
+settings: sovran_jira shows its own confirmation in your MCP client, naming
+what will be deleted, and deletes nothing unless you confirm there. That
+needs a client that can show such a dialog (MCP "form elicitation"). In a
+client that can't, the assistant can't delete anything through sovran_jira;
+it gives you the issue's link so you can delete it in Jira yourself.
 
 ## Change settings
 
@@ -132,13 +149,15 @@ sovran_jira uninstall
 This removes `sovran_jira` from your MCP clients, then offers to delete its
 settings and your token. If you installed with Homebrew, then run
 `brew uninstall sovran_jira`. With Cargo, run `cargo uninstall sovran_jira`.
+Attachments you downloaded stay in your download folder.
 
 ## Where things are kept
 
 | File | Holds |
 |---|---|
-| `~/.sovran/jira/config.toml` | Your site, email and projects. No secrets. |
+| `~/.sovran/jira/config.toml` | Your site, email, projects and `download_dir`. No secrets. |
 | `~/.sovran/jira/token` | Your API token, readable only by you (mode `0600`). |
+| `~/Downloads/sovran_jira/` | Attachments you download, one folder per issue. This is the default `download_dir`; install asks, and you can choose another folder. A setup from 0.1, which has no `download_dir`, uses this one. |
 
 `sovran_jira` refuses to use a token file that other users can read, the same
 way `ssh` refuses a key that's too open. If that happens, it tells you the

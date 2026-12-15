@@ -21,8 +21,8 @@ pub const DEFAULT_COMMENTS: u64 = 5;
 pub const MAX_COMMENTS: u64 = 100;
 
 /// Exactly the fields the view renders.
-pub const VIEW_FIELDS: &str =
-    "summary,issuetype,status,priority,assignee,reporter,parent,labels,issuelinks,description";
+pub const VIEW_FIELDS: &str = "summary,issuetype,status,priority,assignee,reporter,parent,labels,\
+issuelinks,description,duedate,components,fixVersions,watches,attachment";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,8 +41,9 @@ impl Tool<AppContext> for ViewTool {
 
     fn description(&self) -> &str {
         "Show one Jira issue: key, summary, type, status, priority, assignee, reporter, \
-         parent, labels and links, then the description as markdown, then the latest \
-         comments (oldest first) with author and date."
+         parent, labels, and when set its due date, components, fix versions, watcher count, \
+         links and attachments (name, size, ID), then the description as markdown, then \
+         the latest comments (oldest first) with author and date."
     }
 
     fn schema(&self) -> Value {
@@ -167,6 +168,21 @@ fn header(site: &str, issue: &Issue) -> String {
         fields.labels.join(", ")
     };
     let _ = writeln!(text, "Labels: {labels}");
+    if let Some(due) = fields.duedate.as_deref().filter(|due| !due.is_empty()) {
+        let _ = writeln!(text, "Due: {due}");
+    }
+    for (heading, values) in [
+        ("Components", &fields.components),
+        ("Fix versions", &fields.fix_versions),
+    ] {
+        if !values.is_empty() {
+            let names: Vec<&str> = values.iter().map(|value| value.name.as_str()).collect();
+            let _ = writeln!(text, "{heading}: {}", names.join(", "));
+        }
+    }
+    if let Some(watches) = fields.watches.as_ref().filter(|w| w.watch_count > 0) {
+        let _ = writeln!(text, "Watchers: {}", watches.watch_count);
+    }
     let links: Vec<String> = fields
         .issuelinks
         .iter()
@@ -178,6 +194,12 @@ fn header(site: &str, issue: &Issue) -> String {
         text.push_str("Links:\n");
         for link in links {
             let _ = writeln!(text, "- {link}");
+        }
+    }
+    if !fields.attachments.is_empty() {
+        text.push_str("Attachments:\n");
+        for attachment in &fields.attachments {
+            let _ = writeln!(text, "- {}", summary::attachment_line(attachment));
         }
     }
     let _ = writeln!(text, "URL: {}", summary::browse_url(site, &issue.key));

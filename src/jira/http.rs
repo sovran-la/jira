@@ -2,9 +2,12 @@
 //! Owns the site's base URL and the Basic auth header; every status comes
 //! back as a [`Response`] (`http_status_as_error(false)`).
 
-use super::transport::{Jira, Method, Request, Response, TransportError};
+use super::multipart;
+use super::transport::{Jira, Method, Request, Response, TransportError, sink_failed};
+use std::io::{Read, Write};
 use std::time::Duration;
-use ureq::{Agent, RequestBuilder};
+use ureq::http;
+use ureq::{Agent, Body, RequestBuilder};
 
 #[cfg(test)]
 mod tests;
@@ -14,6 +17,10 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long one call may take end to end.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long an upload or a download may take end to end: a 25 MB upload or
+/// a 100 MB download on a slow line takes minutes, not seconds.
+pub const TRANSFER_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 /// Talks to one Jira Cloud site.
 pub struct HttpJira {
@@ -68,10 +75,18 @@ impl HttpJira {
         }
     }
 
-    fn prepare<B>(&self, builder: RequestBuilder<B>, request: &Request) -> RequestBuilder<B> {
-        let mut builder = builder.header("Accept", "application/json");
+    fn prepare<B>(
+        &self,
+        builder: RequestBuilder<B>,
+        request: &Request,
+        accept: &str,
+    ) -> RequestBuilder<B> {
+        let mut builder = builder.header("Accept", accept);
         if let Some(authorization) = &self.authorization {
             builder = builder.header("Authorization", authorization);
+        }
+        for (name, value) in &request.headers {
+            builder = builder.header(name, value);
         }
         // `query` percent-encodes keys and values; spaces become %20.
         for (key, value) in &request.query {
@@ -79,41 +94,117 @@ impl HttpJira {
         }
         builder
     }
-}
 
-impl Jira for HttpJira {
-    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+    /// Send `request` and hand back the response with its body unread.
+    fn exchange(
+        &self,
+        request: &Request,
+        accept: &str,
+    ) -> Result<http::Response<Body>, TransportError> {
         let url = format!("{}{}", self.site, request.path);
         let result = match request.method {
-            Method::Get => self.prepare(self.agent.get(&url), request).call(),
-            Method::Delete => self.prepare(self.agent.delete(&url), request).call(),
+            Method::Get => self.prepare(self.agent.get(&url), request, accept).call(),
+            Method::Delete => self
+                .prepare(self.agent.delete(&url), request, accept)
+                .call(),
             Method::Post | Method::Put => {
                 let builder = match request.method {
                     Method::Post => self.agent.post(&url),
                     _ => self.agent.put(&url),
                 };
-                let builder = self.prepare(builder, request);
-                match &request.body {
-                    Some(body) => builder.send_json(body),
-                    None => builder.send_empty(),
+                let builder = self.prepare(builder, request, accept);
+                match (&request.file, &request.body) {
+                    (Some(file), _) => {
+                        let (content_type, body) = multipart::encode(file);
+                        builder
+                            .header("Content-Type", content_type)
+                            .config()
+                            .timeout_global(Some(TRANSFER_TIMEOUT))
+                            .build()
+                            .send(&body[..])
+                    }
+                    (None, Some(body)) => builder.send_json(body),
+                    (None, None) => builder.send_empty(),
                 }
             }
         };
-        let mut response = result.map_err(transport_error)?;
-        let headers = response
-            .headers()
-            .iter()
-            .map(|(name, value)| {
-                let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
-                (name.as_str().to_ascii_lowercase(), value)
-            })
-            .collect();
+        result.map_err(transport_error)
+    }
+}
+
+impl Jira for HttpJira {
+    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+        let mut response = self.exchange(request, "application/json")?;
         let body = response.body_mut().read_to_vec().map_err(transport_error)?;
-        Ok(Response {
-            status: response.status().as_u16(),
-            headers,
-            body,
+        Ok(head(&response, body))
+    }
+
+    /// Any content type is accepted, redirects are followed (Jira sends
+    /// attachment content from another host; the `Authorization` header is
+    /// not forwarded there), and the end-to-end limit is
+    /// [`TRANSFER_TIMEOUT`]. The body is copied in chunks, so it is never
+    /// held whole.
+    fn download(
+        &self,
+        request: &Request,
+        sink: &mut dyn Write,
+    ) -> Result<Response, TransportError> {
+        let mut response = self.exchange_download(request)?;
+        if !(200..300).contains(&response.status().as_u16()) {
+            let body = response.body_mut().read_to_vec().map_err(transport_error)?;
+            return Ok(head(&response, body));
+        }
+        let mut reader = response.body_mut().as_reader();
+        let mut chunk = vec![0u8; 64 * 1024];
+        loop {
+            let read = match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(err) => return Err(io_error(err)),
+            };
+            sink.write_all(&chunk[..read]).map_err(sink_failed)?;
+        }
+        Ok(head(&response, Vec::new()))
+    }
+}
+
+impl HttpJira {
+    /// The GET behind [`Jira::download`].
+    fn exchange_download(&self, request: &Request) -> Result<http::Response<Body>, TransportError> {
+        let url = format!("{}{}", self.site, request.path);
+        self.prepare(self.agent.get(&url), request, "*/*")
+            .config()
+            .timeout_global(Some(TRANSFER_TIMEOUT))
+            .build()
+            .call()
+            .map_err(transport_error)
+    }
+}
+
+/// A [`Response`] with `response`'s status and headers and `body`.
+fn head(response: &http::Response<Body>, body: Vec<u8>) -> Response {
+    let headers = response
+        .headers()
+        .iter()
+        .map(|(name, value)| {
+            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+            (name.as_str().to_ascii_lowercase(), value)
         })
+        .collect();
+    Response {
+        status: response.status().as_u16(),
+        headers,
+        body,
+    }
+}
+
+/// A read from the body that failed part way.
+fn io_error(err: std::io::Error) -> TransportError {
+    if err.kind() == std::io::ErrorKind::TimedOut {
+        TransportError::Timeout(err.to_string())
+    } else {
+        TransportError::Other(format!("the download stopped part way: {err}"))
     }
 }
 

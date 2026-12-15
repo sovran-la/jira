@@ -1,5 +1,7 @@
-//! The `jira_*` tools: search, view, create, edit, comment, link and
-//! transition, plus the "not set up" gate and the shared compact summaries.
+//! The `jira_*` tools: search, view, create, edit, comment, link,
+//! transition, watch, attach, attachment and delete, plus the "not set up"
+//! gate and the shared compact summaries. A delete is confirmed by the user
+//! through [`confirm`], never by the model, and so is deleting an attachment.
 //!
 //! Every tool runs through [`run`]: the gate first (no request when nothing is
 //! set up), then its arguments, then its work. A tool's work returns the text
@@ -10,26 +12,38 @@
 //! attempted.
 
 mod args;
+mod attach;
+mod attachment;
 mod comment;
+pub mod confirm;
 mod create;
+mod delete;
+mod download;
 mod edit;
+mod fields;
+mod files;
 pub mod gate;
 mod link;
 mod search;
 pub mod summary;
 mod transition;
 mod view;
+mod watch;
 
 #[cfg(test)]
 mod tests;
 
+pub use attach::AttachTool;
+pub use attachment::AttachmentTool;
 pub use comment::CommentTool;
 pub use create::CreateTool;
+pub use delete::DeleteTool;
 pub use edit::EditTool;
 pub use link::LinkTool;
 pub use search::SearchTool;
 pub use transition::TransitionTool;
 pub use view::ViewTool;
+pub use watch::WatchTool;
 
 use crate::jira::resolve::ResolveError;
 use crate::jira::{Error, ErrorKind};
@@ -39,7 +53,7 @@ use serde_json::Value;
 use sml_mcps::{CallToolResult, Content, Server};
 
 /// Every tool this server advertises, in the order [`register_all`] adds them.
-pub const TOOL_NAMES: [&str; 7] = [
+pub const TOOL_NAMES: [&str; 11] = [
     "jira_search",
     "jira_view",
     "jira_create",
@@ -47,9 +61,16 @@ pub const TOOL_NAMES: [&str; 7] = [
     "jira_comment",
     "jira_link",
     "jira_transition",
+    "jira_watch",
+    "jira_attach",
+    "jira_attachment",
+    "jira_delete",
 ];
 
-/// Register all seven tools on `server`.
+/// The tools that can delete, and so carry `destructiveHint`.
+pub const DESTRUCTIVE: [&str; 2] = ["jira_attachment", "jira_delete"];
+
+/// Register every tool in [`TOOL_NAMES`] on `server`.
 pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
     server.add_tool(SearchTool)?;
     server.add_tool(ViewTool)?;
@@ -58,6 +79,10 @@ pub fn register_all(server: &mut Server<AppContext>) -> sml_mcps::Result<()> {
     server.add_tool(CommentTool)?;
     server.add_tool(LinkTool)?;
     server.add_tool(TransitionTool)?;
+    server.add_tool(WatchTool)?;
+    server.add_tool(AttachTool)?;
+    server.add_tool(AttachmentTool::default())?;
+    server.add_tool(DeleteTool)?;
     Ok(())
 }
 

@@ -14,9 +14,11 @@
 //! | `site.rs` | URL trimming and the `serverInfo` check |
 //! | `account.rs` | email, token, `/myself` and the who-is-this confirm |
 //! | `projects.rs` | lookup by key or name, permissions, default pick |
+//! | `downloads.rs` | the download folder: asked, checked, made on save |
 //! | `uninstall.rs` | the offer to delete the config and token |
 
 pub mod account;
+pub mod downloads;
 pub mod projects;
 pub mod prompt;
 mod save;
@@ -109,12 +111,14 @@ pub fn found_clients(clients: &[Box<dyn McpClient>], selectors: &[String]) -> Ve
 pub fn install(args: &[String]) -> CommandResult {
     let stdin = io::stdin();
     require_terminal(stdin.is_terminal())?;
+    let home = crate::config::home()?;
     let paths = Paths::from_home()?;
     let clients = found_clients(&all_clients(), &client_selectors(args));
     let setup = Setup {
         paths: &paths,
         connect: &connect_http,
         clients: &clients,
+        home: &home,
     };
     run(
         &mut stdin.lock(),

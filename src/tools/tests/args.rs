@@ -6,7 +6,8 @@ use crate::jira::fake::FakeJira;
 use crate::server::AppContext;
 use crate::tools::args::{issue_key, project_key};
 use crate::tools::{
-    CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TOOL_NAMES, TransitionTool, ViewTool,
+    AttachTool, AttachmentTool, CommentTool, CreateTool, DeleteTool, EditTool, LinkTool,
+    SearchTool, TOOL_NAMES, TransitionTool, ViewTool, WatchTool,
 };
 use serde_json::{Value, json};
 use sml_mcps::Tool;
@@ -48,6 +49,10 @@ fn test_missing_required_arguments_are_refused() {
         ("jira_comment", "body"),
         ("jira_link", "relation"),
         ("jira_transition", "key"),
+        ("jira_watch", "action"),
+        ("jira_attach", "path"),
+        ("jira_attachment", "action"),
+        ("jira_delete", "key"),
     ] {
         let mut args = valid_args(name);
         args.as_object_mut().unwrap().remove(missing);
@@ -167,12 +172,16 @@ fn tools() -> Vec<Box<dyn Tool<AppContext>>> {
         Box::new(CommentTool),
         Box::new(LinkTool),
         Box::new(TransitionTool),
+        Box::new(WatchTool),
+        Box::new(AttachTool),
+        Box::new(AttachmentTool::default()),
+        Box::new(DeleteTool),
     ]
 }
 
 #[test]
 fn test_every_schema_describes_every_argument_and_allows_no_others() {
-    let expected: [(&str, &[&str], &[&str]); 7] = [
+    let expected: [(&str, &[&str], &[&str]); 11] = [
         ("jira_search", &["jql", "limit", "fields", "raw"], &["jql"]),
         ("jira_view", &["key", "comments", "raw"], &["key"]),
         (
@@ -185,13 +194,28 @@ fn test_every_schema_describes_every_argument_and_allows_no_others() {
                 "parent",
                 "assignee",
                 "labels",
+                "priority",
+                "due_date",
+                "components",
+                "fix_versions",
                 "raw",
             ],
             &["summary"],
         ),
         (
             "jira_edit",
-            &["key", "summary", "description", "assignee", "labels", "raw"],
+            &[
+                "key",
+                "summary",
+                "description",
+                "assignee",
+                "labels",
+                "priority",
+                "due_date",
+                "components",
+                "fix_versions",
+                "raw",
+            ],
             &["key"],
         ),
         ("jira_comment", &["key", "body", "raw"], &["key", "body"]),
@@ -201,6 +225,18 @@ fn test_every_schema_describes_every_argument_and_allows_no_others() {
             &["from", "relation", "to"],
         ),
         ("jira_transition", &["key", "to", "raw"], &["key"]),
+        (
+            "jira_watch",
+            &["key", "action", "user", "raw"],
+            &["key", "action"],
+        ),
+        ("jira_attach", &["key", "path", "raw"], &["key", "path"]),
+        (
+            "jira_attachment",
+            &["key", "action", "id", "raw"],
+            &["key", "action"],
+        ),
+        ("jira_delete", &["key", "include_subtasks", "raw"], &["key"]),
     ];
     let tools = tools();
     assert_eq!(tools.len(), expected.len());

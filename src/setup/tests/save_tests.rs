@@ -23,6 +23,7 @@ fn config() -> Config {
         email: EMAIL.into(),
         default_project: "ENG".into(),
         projects: vec!["ENG".into()],
+        download_dir: None,
     }
 }
 

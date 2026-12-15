@@ -15,7 +15,7 @@
 //! | [`server`] | tool registration, and the stdio loop |
 //! | [`jira`] | the REST client, response shapes, and name lookups |
 //! | [`adf`] | markdown ↔ Atlassian Document Format |
-//! | [`tools`] | the seven `jira_*` tools |
+//! | [`tools`] | the `jira_*` tools |
 
 pub mod adf;
 pub mod config;
@@ -40,7 +40,7 @@ mod tests {
 
     #[test]
     fn test_the_version_is_the_package_version() {
-        assert_eq!(SERVER_VERSION, "0.1.1");
+        assert_eq!(SERVER_VERSION, "0.2.0");
     }
 
     #[test]

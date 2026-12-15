@@ -1,6 +1,6 @@
 [package]
 name = "sovran_jira"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 # Also the Homebrew formula's desc, which brew style holds to under 80 characters.

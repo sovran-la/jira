@@ -66,3 +66,24 @@ fn test_browse_url_and_raw() {
     );
     assert_eq!(raw(&json!({"a": 1})), "{\n  \"a\": 1\n}");
 }
+
+#[test]
+fn test_sizes_read_as_people_say_them() {
+    use crate::tools::summary::size;
+    for (bytes, text) in [
+        (0, "0 bytes"),
+        (1, "1 byte"),
+        (2, "2 bytes"),
+        (1023, "1023 bytes"),
+        (1024, "1.0 KB"),
+        (1536, "1.5 KB"),
+        (1024 * 1024 - 1, "1024.0 KB"),
+        (1024 * 1024, "1.0 MB"),
+        (2_202_010, "2.1 MB"),
+        (25 * 1024 * 1024, "25.0 MB"),
+        (1024 * 1024 * 1024, "1.0 GB"),
+        (5 * 1024 * 1024 * 1024 * 1024, "5120.0 GB"),
+    ] {
+        assert_eq!(size(bytes), text, "{bytes}");
+    }
+}

@@ -108,13 +108,15 @@ pub(crate) fn schema(properties: Value, required: &[&str]) -> Value {
     })
 }
 
-/// The shared `assignee` property of create and edit.
-pub(crate) fn assignee_property() -> Value {
+/// The shared `assignee` property of create and edit, then `extra`.
+pub(crate) fn assignee_property(extra: &str) -> Value {
     json!({
         "type": "string",
-        "description": "Who to assign: `me`, an email, a full display name, or an \
-                        Atlassian account ID. A name that matches no one exactly, or several \
-                        people, is an error listing the candidates."
+        "description": format!(
+            "Who to assign: `me`, an email, a full display name, or an Atlassian account \
+             ID. A name that matches no one exactly, or several people, is an error listing \
+             the candidates.{extra}"
+        )
     })
 }
 

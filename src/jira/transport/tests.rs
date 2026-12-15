@@ -90,3 +90,53 @@ fn test_transport_error_messages() {
     );
     assert_eq!(TransportError::Other("odd".into()).to_string(), "odd");
 }
+
+#[test]
+fn test_headers_and_a_file_are_kept_and_the_file_debug_hides_the_bytes() {
+    let request = Request::new(Method::Post, "/rest/api/3/issue/ENG-1/attachments")
+        .header("X-Atlassian-Token", "no-check")
+        .header("X-Other", "1")
+        .file(FilePart {
+            file_name: "a.txt".into(),
+            bytes: vec![7; 3],
+        });
+    assert_eq!(
+        request.headers,
+        [
+            ("X-Atlassian-Token".to_string(), "no-check".to_string()),
+            ("X-Other".to_string(), "1".to_string())
+        ]
+    );
+    assert_eq!(request.file.as_ref().unwrap().bytes, [7, 7, 7]);
+    assert!(request.body.is_none());
+    let debug = format!("{request:?}");
+    assert!(
+        debug.contains("<3 bytes>") && !debug.contains("[7, 7, 7]"),
+        "{debug}"
+    );
+    let plain = Request::get("/rest/api/3/myself");
+    assert!(plain.headers.is_empty() && plain.file.is_none());
+}
+
+#[test]
+fn test_the_default_download_writes_only_a_success_body() {
+    struct Canned(u16);
+    impl Jira for Canned {
+        fn send(&self, _: &Request) -> Result<Response, TransportError> {
+            Ok(Response::new(self.0, "body"))
+        }
+    }
+    let request = Request::get("/rest/api/3/attachment/content/1");
+    let mut sink = Vec::new();
+    let ok = Canned(200).download(&request, &mut sink).unwrap();
+    assert_eq!(
+        (ok.status, ok.body.is_empty(), sink.as_slice()),
+        (200, true, &b"body"[..])
+    );
+    let mut sink = Vec::new();
+    let failed = Canned(404).download(&request, &mut sink).unwrap();
+    assert_eq!(
+        (failed.body.as_slice(), sink.is_empty()),
+        (&b"body"[..], true)
+    );
+}

@@ -1,7 +1,7 @@
 //! `~/.sovran/jira/config.toml`: the site, the signed-in email, the user's
-//! regular projects and the default one. Read at `serve` time, written whole by
-//! `install` through a temp file and a rename. Never holds the token; that is
-//! [`crate::secret`]'s.
+//! regular projects and the default one, and where attachments download to.
+//! Read at `serve` time, written whole by `install` through a temp file and a
+//! rename. Never holds the token; that is [`crate::secret`]'s.
 //!
 //! Everything is rooted at a [`Paths`], which defaults to `~/.sovran/jira/`
 //! ([`Paths::from_home`]) and can be pointed anywhere ([`Paths::at`]), so no
@@ -12,6 +12,8 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+mod download_tests;
 mod fs;
 #[cfg(test)]
 mod site_tests;
@@ -37,6 +39,10 @@ const HTTPS: &str = "https://";
 /// Plain http, allowed only for a loopback host (see [`Config::validate`]).
 const HTTP: &str = "http://";
 
+/// Where attachments download to when the config names no `download_dir`
+/// (every config 0.1 wrote), relative to the home directory.
+pub const DEFAULT_DOWNLOAD_DIR: &str = "Downloads/sovran_jira";
+
 /// The first line of every config `install` writes, as the plan shows it.
 const HEADER: &str = "# ~/.sovran/jira/config.toml - written by `sovran_jira install`\n";
 
@@ -46,13 +52,23 @@ pub struct Paths {
     dir: PathBuf,
 }
 
+/// `$HOME`, when it is set and not empty.
+pub fn home() -> Result<PathBuf, ConfigError> {
+    std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .ok_or(ConfigError::NoHome)
+}
+
+/// `<home>/Downloads/sovran_jira`: see [`DEFAULT_DOWNLOAD_DIR`].
+pub fn default_download_dir(home: &Path) -> PathBuf {
+    home.join(DEFAULT_DOWNLOAD_DIR)
+}
+
 impl Paths {
     /// `$HOME/.sovran/jira`.
     pub fn from_home() -> Result<Self, ConfigError> {
-        std::env::var_os("HOME")
-            .filter(|home| !home.is_empty())
-            .map(|home| Self::at(PathBuf::from(home).join(STATE_DIR)))
-            .ok_or(ConfigError::NoHome)
+        home().map(|home| Self::at(home.join(STATE_DIR)))
     }
 
     /// Rooted at `dir` instead of the home directory.
@@ -87,6 +103,10 @@ pub struct Config {
     pub default_project: String,
     /// Keys of the user's regular projects, never empty.
     pub projects: Vec<String>,
+    /// An absolute path; attachments download into `<download_dir>/<KEY>/`.
+    /// Absent from configs 0.1 wrote, which get [`default_download_dir`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_dir: Option<String>,
 }
 
 impl Config {
@@ -136,6 +156,25 @@ impl Config {
     pub fn delete(paths: &Paths) -> Result<(), ConfigError> {
         let path = paths.config_file();
         remove_if_present(&path).map_err(|source| ConfigError::Io { path, source })
+    }
+
+    /// Where attachments download to: `download_dir`, or without one
+    /// [`default_download_dir`] under `home`. A `download_dir` that isn't an
+    /// absolute path (a hand edit; install writes absolute ones) is refused
+    /// rather than resolved against wherever the server happens to run.
+    pub fn download_dir(&self, home: Option<&Path>) -> Result<PathBuf, String> {
+        match self.download_dir.as_deref() {
+            Some(dir) if Path::new(dir).is_absolute() => Ok(PathBuf::from(dir)),
+            Some(dir) => Err(format!(
+                "`download_dir` {dir:?} in config.toml isn't an absolute path; rerun \
+                 `sovran_jira install` to set it"
+            )),
+            None => home.map(default_download_dir).ok_or_else(|| {
+                "config.toml sets no `download_dir`, and $HOME isn't set to find the \
+                 default ~/Downloads/sovran_jira; rerun `sovran_jira install` to set it"
+                    .to_string()
+            }),
+        }
     }
 
     /// An `https://` site, at least one project, and the default is one of

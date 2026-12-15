@@ -1,6 +1,7 @@
 //! The compact text the tools return by default: one line per issue, the
 //! view header, link phrases, people and dates.
 
+use crate::jira::attachments::Attachment;
 use crate::jira::issues::{Issue, IssueLink, LinkType, Named};
 use crate::jira::resolve::{self, Direction};
 use crate::jira::types::User;
@@ -107,4 +108,30 @@ pub fn raw(value: &Value) -> String {
 /// JSON to return, so say that rather than invent some.
 pub fn raw_no_content(what: &str) -> String {
     format!("Jira answered {what} with no content (a 2xx with an empty body).")
+}
+
+/// A size in bytes as people read it: `512 bytes`, `1.5 KB`, `2.1 MB`,
+/// `1.0 GB`, counting in 1024s.
+pub fn size(bytes: u64) -> String {
+    const UNITS: [&str; 3] = ["KB", "MB", "GB"];
+    if bytes < 1024 {
+        return if bytes == 1 {
+            "1 byte".into()
+        } else {
+            format!("{bytes} bytes")
+        };
+    }
+    let mut value = bytes as f64 / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
+}
+
+/// `report.pdf (2.1 MB, ID 10001)`.
+pub fn attachment_line(attachment: &Attachment) -> String {
+    let size = attachment.size.map_or_else(|| "size unknown".into(), size);
+    format!("{} ({size}, ID {})", attachment.filename, attachment.id)
 }

@@ -10,6 +10,7 @@ fn with_site(site: &str) -> Config {
         email: "you@acme.com".into(),
         default_project: "ENG".into(),
         projects: vec!["ENG".into()],
+        download_dir: None,
     }
 }
 

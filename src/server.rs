@@ -14,6 +14,8 @@ mod instructions;
 mod stale;
 
 #[cfg(test)]
+mod elicit_tests;
+#[cfg(test)]
 mod instructions_tests;
 #[cfg(test)]
 mod reuse_tests;
