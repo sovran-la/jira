@@ -62,8 +62,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if ! scripts/changelog_notes.sh "$VERSION" > /dev/null 2> notes-error; then
-            echo "::error::$(cat notes-error)"
+          if ! scripts/changelog_notes.sh "$VERSION" > /dev/null 2> "$RUNNER_TEMP/notes-error"; then
+            echo "::error::$(cat "$RUNNER_TEMP/notes-error")"
             exit 1
           fi
       # Packages and builds the crate as crates.io would. The real publish
