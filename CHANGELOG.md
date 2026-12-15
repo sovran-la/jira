@@ -10,6 +10,40 @@ To release, set `version` in `Cargo.toml` (and the version pinned in
 run the Release workflow (`docs/release/setup.md`). The workflow publishes
 this section as the GitHub release notes.
 
+## 0.2.0
+
+New fields and tools: priority, due dates, components and fix versions,
+watchers, attachments, and deleting issues. Your 0.1 setup keeps working as
+it is; rerun `sovran_jira install` only if you want to choose where
+downloaded attachments go.
+
+- `jira_create` and `jira_edit` set the priority, due date, components and
+  fix versions. Names are matched to what the issue's project offers, in any
+  case, and a name that doesn't match lists the ones that do. A due date is a
+  real calendar date like `2027-01-15`. On `jira_edit`, `none` clears the due
+  date, an empty list clears components or fix versions, and `assignee: none`
+  unassigns the issue.
+- `jira_view` also shows the due date, components, fix versions, how many
+  people are watching, and the attachments with their sizes and IDs, each
+  only when there is one.
+- `jira_watch` lists an issue's watchers, and adds or removes one (you, by
+  default).
+- `jira_attach` uploads a file from your computer to an issue, up to 25 MB.
+  The path must be a full one, and the reply names the real file that was
+  sent, after following any links.
+- `jira_attachment` lists an issue's attachments, downloads one (up to
+  100 MB) into your download folder under the issue key, never replacing a
+  file already there, or deletes one.
+- `jira_delete` deletes an issue, and its sub-tasks only when asked to.
+- Deleting an issue or an attachment always asks you first, in your MCP
+  client's own confirmation dialog, naming what will go; the assistant can't
+  answer for you. A client that can't show that dialog can't delete through
+  sovran_jira, and you get a link to do it in Jira instead.
+- `sovran_jira install` asks where downloaded attachments should go, offering
+  `~/Downloads/sovran_jira`, and keeps the answer as `download_dir` in
+  `~/.sovran/jira/config.toml`. A setup from 0.1, without it, uses that
+  default.
+
 ## 0.1.1
 
 Fixes, and a faster server. Nothing to change in your setup.
