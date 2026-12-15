@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::card_neighbours::{U7, card};
 use super::{SITE, assert_valid, from_content, marked, para, projects, text};
+use crate::adf::inline_md::fallbacks;
 use crate::adf::markdown_to_adf;
 
 const MARKS: [&[&str]; 7] = [
@@ -163,6 +164,7 @@ fn check(left: &Side, core: &str, marks: &[&str], right: &Side) -> Option<String
 fn test_marked_text_beside_every_neighbour() {
     let mut failures = Vec::new();
     let mut cases = 0;
+    let before = fallbacks();
     for marks in MARKS {
         for core in CORES {
             for left in neighbours(true) {
@@ -178,5 +180,10 @@ fn test_marked_text_beside_every_neighbour() {
         "{} of {cases} cases wrong:\n{}",
         failures.len(),
         failures.join("\n")
+    );
+    assert_eq!(
+        fallbacks() - before,
+        0,
+        "renderings that dropped every mark"
     );
 }

@@ -6,11 +6,12 @@
 //! between a word character and punctuation cannot open. So each rendering
 //! is re-parsed ([`super::reparse`]); when the text would not come back with
 //! the marks it was written with, the next delimiter [`Style`] is tried.
-//! When none works, the marks that were misread are dropped from their text
-//! nodes and the nodes rendered again, so the result never has stray
-//! delimiters, and renders the same once converted back. A mark is only
-//! dropped where no style could write it: plain `a` then bold `.` becomes
-//! `a.`.
+//! When none works, the marks blamed for the misread are dropped from their
+//! text nodes and the nodes rendered again, so the result never has stray
+//! delimiters, and renders the same once converted back. Plain `a` then
+//! bold `.` becomes `a.`, since no style can write that bold. The blame is
+//! greedy, not a search for the fewest marks to drop, so a paragraph can
+//! lose more marks than strictly necessary.
 
 use std::borrow::Cow;
 
@@ -62,6 +63,18 @@ impl Style {
 /// the work hostile input can cause.
 const MAX_ROUNDS: usize = 8;
 
+#[cfg(test)]
+thread_local! {
+    static FALLBACKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many renderings on this thread have dropped every mark, which tests
+/// expect only when the rounds run out.
+#[cfg(test)]
+pub(super) fn fallbacks() -> usize {
+    FALLBACKS.with(std::cell::Cell::get)
+}
+
 /// Renders inline ADF nodes as markdown. Never fails; unknown nodes render
 /// their text or content.
 pub(super) fn render(nodes: &[Value], mode: Mode) -> String {
@@ -87,13 +100,24 @@ pub(super) fn render_within(nodes: &[Value], mode: Mode, rounds: usize) -> Strin
             misread.get_or_insert(bad);
         }
         // Misread in the first style, which keeps the output closest to
-        // what it would have been.
-        let drops = marked_origins(&items, misread.unwrap_or_default());
+        // what it would have been. When nothing that came back wrong
+        // carries a mark to drop (text that only gained one), the
+        // delimiters that paired across that text are blamed instead.
+        let misread = misread.unwrap_or_default();
+        let mut drops = marked_origins(&items, misread.lost);
+        if drops.is_empty() {
+            drops.extend(marked_origins(&items, misread.paired));
+        }
+        // `drops` is not expected to be empty once paired delimiters are
+        // blamed (the emphasis sweep and fuzz tests check it), but if it is,
+        // rendering the same nodes again could not help.
         if round == rounds || drops.is_empty() {
             break;
         }
         unmark_all(nodes.to_mut(), drops);
     }
+    #[cfg(test)]
+    FALLBACKS.with(|count| count.set(count.get() + 1));
     let items = to_items(&nodes);
     let all = (0..items.len()).map(|i| (i, Marks::ALL)).collect();
     let drops = marked_origins(&items, all);

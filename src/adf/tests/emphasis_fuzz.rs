@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::card_neighbours::{U7, card};
 use super::generated::Rng;
 use super::{SITE, assert_valid, from_content, marked, projects};
+use crate::adf::inline_md::fallbacks;
 use crate::adf::markdown_to_adf;
 
 const SEED: u64 = 0x5EED_E3F4_2026_1214;
@@ -122,6 +123,7 @@ fn convert(markdown: &str) -> Value {
 fn test_random_marked_inline_content_loses_only_marks() {
     let mut rng = Rng::new(SEED);
     let mut lossy = 0;
+    let before = fallbacks();
     for case in 0..CASES {
         let count = 1 + rng.below(6);
         let mut nodes: Vec<Value> = Vec::new();
@@ -153,4 +155,11 @@ fn test_random_marked_inline_content_loses_only_marks() {
     // Guards the generator: most content keeps its marks, but the risky
     // neighbours do come up.
     assert!(lossy > 0 && lossy < CASES, "{lossy} lossy of {}", CASES * 5);
+    // Dropping every mark in a paragraph is only for running out of rounds,
+    // which this content never does.
+    assert_eq!(
+        fallbacks() - before,
+        0,
+        "renderings that dropped every mark"
+    );
 }

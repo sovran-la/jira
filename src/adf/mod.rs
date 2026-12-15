@@ -45,12 +45,13 @@
 //! [`markdown_to_adf`] then [`adf_to_markdown`], and is a fixed point after
 //! that.
 //! - Emphasis is written only in forms that re-parse as the same marks
-//!   (checked by parsing the rendered text). Where no form can express a
-//!   mark, it is dropped rather than written as literal `*` or `_`: bold
-//!   punctuation right after a word character (plain `a`, bold `.`) or
-//!   bold text ending in punctuation before one, and strike closing
-//!   together with bold or italic right before a word character, where
-//!   the strike is kept. So no rendering has stray delimiters, and every
+//!   (checked by parsing the rendered text). A mark that would not re-parse
+//!   is dropped rather than written as literal `*` or `_`: bold punctuation
+//!   right after a word character (plain `a`, bold `.`) or bold text ending
+//!   in punctuation before one, and strike closing together with bold or
+//!   italic right before a word character, where the strike is kept. Which
+//!   marks to drop is chosen greedily, so some paragraphs lose more marks
+//!   than strictly necessary. No rendering has stray delimiters, and every
 //!   mark that survives comes back.
 //! - Whitespace-only text inside delimiters (a heading's break, a space
 //!   marked on its own) is moved out of its marks by markdown → ADF, so

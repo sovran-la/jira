@@ -11,7 +11,7 @@ use std::ops::Range;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
-use super::inline_items::Marks;
+use super::inline_items::{Mark, Marks};
 
 /// Part of the rendered markdown and the item it was written for: either
 /// that item's escaped text with the marks it must come back with, or one
@@ -23,13 +23,28 @@ pub(super) struct Span {
     pub(super) item: usize,
 }
 
-/// The marks that did not come back as written, by item: the marks an
-/// item's text lost (all of its marks when it only gained some), and the
-/// mark of each delimiter that came back as literal text. Empty when the
-/// markdown re-parses exactly as written. `texts` and `delimiters` are each
-/// in order and do not overlap.
-pub(super) fn misread(markdown: &str, texts: &[Span], delimiters: &[Span]) -> Vec<(usize, Marks)> {
-    let mut bad = Vec::new();
+/// What did not come back as written, by item.
+#[derive(Debug, Default)]
+pub(super) struct Misread {
+    /// The marks an item's text lost (all of its marks when it only gained
+    /// some), and the mark of each delimiter that came back as literal text.
+    pub(super) lost: Vec<(usize, Marks)>,
+    /// For text that gained a mark it was not written with, the nearest
+    /// delimiters of that mark on either side, which paired across it.
+    pub(super) paired: Vec<(usize, Marks)>,
+}
+
+impl Misread {
+    pub(super) fn is_empty(&self) -> bool {
+        self.lost.is_empty() && self.paired.is_empty()
+    }
+}
+
+/// Re-parses `markdown` and reports what did not come back as written;
+/// empty when it re-parses exactly as written. `texts` and `delimiters` are
+/// each in order and do not overlap.
+pub(super) fn misread(markdown: &str, texts: &[Span], delimiters: &[Span]) -> Misread {
+    let mut bad = Misread::default();
     let mut marks = Marks::default();
     let mut depth = [0usize; 3];
     for (event, range) in Parser::new_ext(markdown, super::MARKDOWN_OPTIONS).into_offset_iter() {
@@ -48,9 +63,12 @@ pub(super) fn misread(markdown: &str, texts: &[Span], delimiters: &[Span]) -> Ve
                     } else {
                         lost
                     };
-                    bad.push((span.item, lost));
+                    bad.lost.push((span.item, lost));
+                    let gained = marks.without(span.marks);
+                    bad.paired.extend(paired_across(delimiters, span, gained));
                 }
-                bad.extend(overlapping(delimiters, &range).map(|span| (span.item, span.marks)));
+                bad.lost
+                    .extend(overlapping(delimiters, &range).map(|span| (span.item, span.marks)));
                 continue;
             }
             _ => continue,
@@ -67,6 +85,30 @@ pub(super) fn misread(markdown: &str, texts: &[Span], delimiters: &[Span]) -> Ve
         };
     }
     bad
+}
+
+/// The delimiters that paired across `span` to give it `gained`: for each
+/// gained mark, the nearest delimiter of that mark on either side.
+fn paired_across(delimiters: &[Span], span: &Span, gained: Marks) -> Vec<(usize, Marks)> {
+    let split = delimiters.partition_point(|d| d.range.end <= span.range.start);
+    let (before, after) = delimiters.split_at(split);
+    let mut blamed = Vec::new();
+    for mark in [Mark::Strong, Mark::Em, Mark::Strike] {
+        if !gained.has(mark) {
+            continue;
+        }
+        let carries = |d: &&Span| d.marks.has(mark);
+        for d in before
+            .iter()
+            .rev()
+            .find(carries)
+            .into_iter()
+            .chain(after.iter().find(carries))
+        {
+            blamed.push((d.item, d.marks));
+        }
+    }
+    blamed
 }
 
 /// The spans that share at least one byte with `range`.

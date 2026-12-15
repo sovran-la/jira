@@ -1,7 +1,7 @@
 //! Emphasis that markdown can only reopen in some forms: the rendered
 //! delimiters always re-parse as the marks they were written for, and marks
-//! no markdown form can express there are dropped rather than written as
-//! literal `*` or `_`.
+//! that would not re-parse are dropped rather than written as literal `*`
+//! or `_`.
 
 use serde_json::{Value, json};
 
