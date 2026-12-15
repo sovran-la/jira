@@ -6,6 +6,7 @@
 
 use serde_json::Value;
 use std::fmt;
+use std::io::Write;
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,31 @@ mod tests;
 /// `Err` means no response arrived at all.
 pub trait Jira: Send + Sync {
     fn send(&self, request: &Request) -> Result<Response, TransportError>;
+
+    /// [`Jira::send`] for a download: a 2xx body is written to `sink` as it
+    /// arrives, and the returned [`Response`]'s body is left empty; any other
+    /// status's body is read into the [`Response`] as usual. A write to
+    /// `sink` that fails stops the transfer with [`TransportError::Other`].
+    ///
+    /// The default sends through [`Jira::send`] and then writes the whole
+    /// body, which suits a transport that holds responses in memory anyway.
+    fn download(
+        &self,
+        request: &Request,
+        sink: &mut dyn Write,
+    ) -> Result<Response, TransportError> {
+        let mut response = self.send(request)?;
+        if response.is_success() {
+            sink.write_all(&response.body).map_err(sink_failed)?;
+            response.body.clear();
+        }
+        Ok(response)
+    }
+}
+
+/// A download's sink refused a write: what [`Jira::download`] reports.
+pub fn sink_failed(err: std::io::Error) -> TransportError {
+    TransportError::Other(format!("writing the download failed: {err}"))
 }
 
 /// The HTTP methods the Jira REST API v3 calls here use.
@@ -46,13 +72,37 @@ impl fmt::Display for Method {
 }
 
 /// One call to the REST API: a method, a path under `/rest/api/3/`, query
-/// pairs (unencoded; the transport encodes them) and an optional JSON body.
+/// pairs (unencoded; the transport encodes them), an optional JSON body or
+/// file, and any headers the call needs beyond the transport's own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub method: Method,
     pub path: String,
     pub query: Vec<(String, String)>,
     pub body: Option<Value>,
+    /// Sent as given, after the transport's own (auth, `Accept`).
+    pub headers: Vec<(String, String)>,
+    /// A file sent as `multipart/form-data` in place of a JSON body.
+    pub file: Option<FilePart>,
+}
+
+/// One file for a `multipart/form-data` upload, sent as the form field
+/// `file`, which is the name Jira's attachment upload reads.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FilePart {
+    /// The name Jira gives the attachment.
+    pub file_name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// The bytes are summarised, so a failed request comparison stays readable.
+impl fmt::Debug for FilePart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilePart")
+            .field("file_name", &self.file_name)
+            .field("bytes", &format_args!("<{} bytes>", self.bytes.len()))
+            .finish()
+    }
 }
 
 /// Every path this crate sends starts here.
@@ -73,6 +123,8 @@ impl Request {
             path,
             query: Vec::new(),
             body: None,
+            headers: Vec::new(),
+            file: None,
         }
     }
 
@@ -100,6 +152,18 @@ impl Request {
 
     pub fn body(mut self, body: Value) -> Self {
         self.body = Some(body);
+        self
+    }
+
+    /// Add a header to send. Repeats are kept, in order.
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.headers.push((name.into(), value.into()));
+        self
+    }
+
+    /// Send `file` as `multipart/form-data` instead of a JSON body.
+    pub fn file(mut self, file: FilePart) -> Self {
+        self.file = Some(file);
         self
     }
 

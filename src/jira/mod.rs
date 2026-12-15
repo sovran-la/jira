@@ -28,6 +28,7 @@ mod error;
 pub mod fake;
 mod http;
 pub mod issues;
+mod multipart;
 pub mod resolve;
 mod transport;
 pub mod types;
@@ -39,5 +40,7 @@ pub use client::{
 pub use error::{
     Error, ErrorKind, FORBIDDEN, MAYBE_APPLIED_ANONYMOUSLY, SIGN_IN_LOCKED, TOKEN_REJECTED,
 };
-pub use http::{CALL_TIMEOUT, CONNECT_TIMEOUT, HttpJira, basic_auth};
-pub use transport::{API_PREFIX, Jira, Method, Request, Response, TransportError};
+pub use http::{CALL_TIMEOUT, CONNECT_TIMEOUT, HttpJira, TRANSFER_TIMEOUT, basic_auth};
+pub use transport::{
+    API_PREFIX, FilePart, Jira, Method, Request, Response, TransportError, sink_failed,
+};

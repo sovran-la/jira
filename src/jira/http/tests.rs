@@ -10,6 +10,7 @@ use std::net::TcpListener;
 use stub::{Stub, ok_json, reply};
 
 mod stub;
+mod transfer;
 
 const EMAIL: &str = "you@acme.com";
 const TOKEN: &str = "ATATT-token";

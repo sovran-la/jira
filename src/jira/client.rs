@@ -2,11 +2,14 @@
 //! [`Jira`], waits out one 429, maps statuses to [`Error`], decodes JSON.
 
 use super::error::{Error, ErrorKind};
-use super::transport::{Jira, Method, Request, Response};
+use super::transport::{Jira, Method, Request, Response, TransportError};
 use serde::de::DeserializeOwned;
+use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(test)]
+mod download_tests;
 #[cfg(test)]
 mod lockout_tests;
 #[cfg(test)]
@@ -70,14 +73,40 @@ impl Client {
     /// carries on as an anonymous user, so an issue read is a 404 ("does not
     /// exist") and a search a 200 with no issues. Pinned by the live suite.
     pub fn send(&self, action: &str, request: &Request) -> Result<Response, Error> {
-        let mut response = self.send_once(action, request)?;
+        self.exchange(action, request, || self.transport.send(request))
+    }
+
+    /// [`Client::send`] for a download: a 2xx body goes to `sink` as it
+    /// arrives (see [`Jira::download`]) and the returned body is empty.
+    /// Statuses, the 429 retry and sign-in failures are handled as
+    /// [`Client::send`] handles them; nothing reaches `sink` before a 2xx.
+    pub fn download(
+        &self,
+        action: &str,
+        request: &Request,
+        sink: &mut dyn Write,
+    ) -> Result<Response, Error> {
+        self.exchange(action, request, || self.transport.download(request, sink))
+    }
+
+    /// The rules [`Client::send`] documents, over `once`, which sends the
+    /// request one time.
+    fn exchange(
+        &self,
+        action: &str,
+        request: &Request,
+        mut once: impl FnMut() -> Result<Response, TransportError>,
+    ) -> Result<Response, Error> {
+        let mut send_once =
+            || once().map_err(|err| Error::new(action, ErrorKind::Unreachable(err)));
+        let mut response = send_once()?;
         if let Some(kind) = refused_sign_in(request, &response) {
             return Err(Error::new(action, kind));
         }
         if response.status == 429 {
             let wait = retry_after(&response);
             (self.sleep)(wait);
-            response = self.send_once(action, request)?;
+            response = send_once()?;
             if let Some(kind) = refused_sign_in(request, &response) {
                 return Err(Error::new(action, kind));
             }
@@ -102,12 +131,6 @@ impl Client {
     /// (Jira's 204s on edit, transition and link).
     pub fn send_ignoring_body(&self, action: &str, request: &Request) -> Result<(), Error> {
         self.send(action, request).map(|_| ())
-    }
-
-    fn send_once(&self, action: &str, request: &Request) -> Result<Response, Error> {
-        self.transport
-            .send(request)
-            .map_err(|err| Error::new(action, ErrorKind::Unreachable(err)))
     }
 }
 
