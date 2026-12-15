@@ -127,6 +127,16 @@ pub(crate) fn labels_property(what: &str) -> Value {
     })
 }
 
+/// What markdown → ADF turns into smart links (see [`crate::adf`]): keys
+/// whose project prefix isn't configured stay text, so `UTF-8` isn't a card.
+pub(crate) const SMART_LINKS: &str = "Issue keys of the configured projects, and full \
+browse URLs on the Jira site, become smart links.";
+
+/// A markdown text property: `what`, then [`SMART_LINKS`].
+pub(crate) fn markdown_property(what: &str) -> Value {
+    json!({"type": "string", "description": format!("{what} {SMART_LINKS}")})
+}
+
 /// Labels trimmed, blanks dropped. An empty list is kept: on edit it clears
 /// the labels.
 pub(crate) fn labels(labels: Vec<String>) -> Vec<String> {

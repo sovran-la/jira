@@ -1,6 +1,6 @@
 //! `jira_comment`: add a markdown comment to an issue.
 
-use super::args::{self, schema};
+use super::args::{self, markdown_property, schema};
 use super::summary;
 use super::{Outcome, run};
 use crate::adf::markdown_to_adf;
@@ -29,14 +29,15 @@ impl Tool<AppContext> for CommentTool {
     }
 
     fn description(&self) -> &str {
-        "Add a comment to a Jira issue. The body is markdown; bare issue keys become links."
+        "Add a comment to a Jira issue. The body is markdown; issue keys of the configured \
+         projects, and full browse URLs on the Jira site, become smart links."
     }
 
     fn schema(&self) -> Value {
         schema(
             json!({
                 "key": {"type": "string", "description": "The issue key, e.g. ENG-123."},
-                "body": {"type": "string", "description": "The comment, in markdown."}
+                "body": markdown_property("The comment, in markdown.")
             }),
             &["key", "body"],
         )

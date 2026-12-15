@@ -77,7 +77,8 @@ fn test_serve_without_setup_lists_seven_tools_and_gates_calls() {
 
 /// The plan's "run install, then try again": a server started before the
 /// setup existed uses it on the next call, through the real transport, with
-/// the token just written.
+/// the token just written. Its instructions said nothing was set up, so that
+/// first reply also carries the projects, once.
 #[cfg(unix)]
 #[test]
 fn test_setup_written_after_start_is_used_on_the_next_call() {
@@ -103,7 +104,14 @@ fn test_setup_written_after_start_is_used_on_the_next_call() {
     assert_eq!(gated["result"]["content"][0]["text"], NOT_SET_UP, "{gated}");
 
     // What install writes: the config, and the token alone, mode 0600.
-    let stub = Stub::once("201 Created", r#"{"id": "5"}"#);
+    let stub = Stub::replies(&[
+        ("201 Created", r#"{"id": "5"}"#),
+        (
+            "200 OK",
+            r#"{"values": [{"id": "1", "key": "ENG", "name": "Engineering"}]}"#,
+        ),
+        ("201 Created", r#"{"id": "6"}"#),
+    ]);
     let state = home.0.join(".sovran/jira");
     std::fs::create_dir_all(&state).unwrap();
     std::fs::write(
@@ -120,11 +128,16 @@ fn test_setup_written_after_start_is_used_on_the_next_call() {
 
     serve.send(&comment(3));
     let reply = serve.next_json();
+    let content = reply["result"]["content"].as_array().expect("content");
+    assert_eq!(content.len(), 2, "{reply}");
     assert_eq!(
-        reply["result"]["content"][0]["text"],
+        content[0]["text"],
         format!("Commented on ENG-1 (comment 5).\n{}/browse/ENG-1", stub.url),
         "{reply}"
     );
+    let note = content[1]["text"].as_str().expect("note");
+    assert!(note.contains("instructions are out of date"), "{note}");
+    assert!(note.contains("\n- ENG - Engineering (default)\n"), "{note}");
     let seen = stub.seen();
     assert_eq!(
         seen.request_line,
@@ -134,6 +147,23 @@ fn test_setup_written_after_start_is_used_on_the_next_call() {
     assert_eq!(
         seen.authorization.as_deref(),
         Some("Basic eW91QGFjbWUuY29tOnMzY3JldA==")
+    );
+    assert_eq!(
+        stub.seen().request_line,
+        "GET /rest/api/3/project/search?keys=ENG&maxResults=1 HTTP/1.1"
+    );
+
+    serve.send(&comment(4));
+    let again = serve.next_json();
+    let content = again["result"]["content"].as_array().expect("content");
+    assert_eq!(content.len(), 1, "{again}");
+    assert_eq!(
+        content[0]["text"],
+        format!("Commented on ENG-1 (comment 6).\n{}/browse/ENG-1", stub.url)
+    );
+    assert_eq!(
+        stub.seen().request_line,
+        "POST /rest/api/3/issue/ENG-1/comment HTTP/1.1"
     );
 
     serve.hang_up();

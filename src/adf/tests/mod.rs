@@ -4,11 +4,16 @@
 
 mod card_forms;
 mod card_neighbours;
+mod emphasis;
+mod emphasis_drops;
+mod emphasis_fuzz;
+mod emphasis_sweep;
 mod fixed_point;
 mod fixtures;
 mod from_adf;
 mod from_adf_extras;
 mod generated;
+mod labels;
 mod link_cards;
 mod malformed;
 mod nesting;

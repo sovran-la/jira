@@ -11,6 +11,10 @@
 //!    card; `<url>` for any other autolinkable URL, else `[url](url)`, which
 //!    keep at least the link.
 //!
+//! Neither bare form follows marked text ending in punctuation whose
+//! delimiters close before the card (`**x.**[url](url)`): a delimiter
+//! there cannot close before a word character.
+//!
 //! Neighbours are judged as markdown → ADF will see them. A node that is not
 //! text or a break (a mention, date, another card) renders as text whose
 //! edges are not inspected, and counts as a word character: that only ever
@@ -26,8 +30,10 @@ const OPAQUE: char = 'x';
 pub(super) fn card(url: &str, nodes: &[Value], i: usize) -> String {
     let prev = i.checked_sub(1).and_then(|p| nodes.get(p));
     let before = edge(prev, |t| t.chars().next_back());
-    // Text ending inside a URL would swallow a bare key or URL after it.
-    let clear = !ends_in_url(nodes, i);
+    // Text ending inside a URL would swallow a bare key or URL after it,
+    // and a delimiter closing after punctuation cannot close before a word
+    // character, so neither bare form can follow those.
+    let clear = !ends_in_url(nodes, i) && !closes_after_punctuation(nodes, i);
     if let Some(key) = smart_links::browse_key(url) {
         let next = edge(nodes.get(i + 1), |t| t.chars().next());
         let lost = following(nodes, i, key) == After::Lost;
@@ -127,6 +133,22 @@ fn open_before(prev: &Value) -> Option<Vec<&str>> {
         "text" if !has_mark(prev, "code") => Some(delimiters(prev)),
         _ => None,
     }
+}
+
+/// Whether the writer closes a delimiter right before the card at
+/// `nodes[i]`, after punctuation: the text before it has marks the text
+/// after it does not keep open, and ends in punctuation.
+fn closes_after_punctuation(nodes: &[Value], i: usize) -> bool {
+    let Some(prev) = i.checked_sub(1).map(|p| &nodes[p]) else {
+        return false;
+    };
+    let Some(open) = open_before(prev) else {
+        return false;
+    };
+    let kept = nodes.get(i + 1).and_then(open_before).unwrap_or_default();
+    let last = text_of(prev).chars().next_back();
+    open.iter().any(|m| !kept.contains(m))
+        && last.is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace())
 }
 
 /// Whether the text run before `nodes[i]` ends inside an http(s) URL.

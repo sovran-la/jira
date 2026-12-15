@@ -2,7 +2,7 @@
 //! frames and a stack of open inline marks; each inline container's children
 //! are tidied by [`super::inline_adf`] when it closes.
 
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
 
 use super::frames::{Frame, Kind, frame};
@@ -16,9 +16,8 @@ use super::smart_links::Site;
 const MAX_DEPTH: usize = 24;
 
 pub(super) fn convert(markdown: &str, site: Option<&Site>) -> Value {
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
     let mut builder = Builder::new(site);
-    for event in Parser::new_ext(markdown, options) {
+    for event in Parser::new_ext(markdown, super::MARKDOWN_OPTIONS) {
         builder.event(event);
     }
     builder.finish()

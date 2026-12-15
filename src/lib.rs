@@ -40,7 +40,7 @@ mod tests {
 
     #[test]
     fn test_the_version_is_the_package_version() {
-        assert_eq!(SERVER_VERSION, "0.1.0");
+        assert_eq!(SERVER_VERSION, "0.1.1");
     }
 
     #[test]

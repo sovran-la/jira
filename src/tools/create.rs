@@ -2,7 +2,7 @@
 //! sub-task by default, or the given type, such as a Story under an Epic),
 //! confirmed by reading the parent back.
 
-use super::args::{self, assignee_property, labels_property, schema};
+use super::args::{self, assignee_property, labels_property, markdown_property, schema};
 use super::summary;
 use super::{Failure, Outcome, run};
 use crate::adf::markdown_to_adf;
@@ -52,10 +52,7 @@ impl Tool<AppContext> for CreateTool {
         schema(
             json!({
                 "summary": {"type": "string", "description": "The issue's title."},
-                "description": {
-                    "type": "string",
-                    "description": "The body, in markdown. Bare issue keys become links."
-                },
+                "description": markdown_property("The body, in markdown."),
                 "type": {
                     "type": "string",
                     "description": "Issue type name as the project has it (Task, Bug, Story, \

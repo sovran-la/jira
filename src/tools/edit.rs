@@ -1,7 +1,7 @@
 //! `jira_edit`: change an issue's summary, description, assignee or labels.
 //! Only the fields given are sent.
 
-use super::args::{self, assignee_property, labels_property, schema};
+use super::args::{self, assignee_property, labels_property, markdown_property, schema};
 use super::summary;
 use super::{Outcome, run};
 use crate::adf::markdown_to_adf;
@@ -41,11 +41,10 @@ impl Tool<AppContext> for EditTool {
             json!({
                 "key": {"type": "string", "description": "The issue key, e.g. ENG-123."},
                 "summary": {"type": "string", "description": "The new title."},
-                "description": {
-                    "type": "string",
-                    "description": "The new body, in markdown; replaces the whole description. \
-                                    An empty string clears it."
-                },
+                "description": markdown_property(
+                    "The new body, in markdown; replaces the whole description. An empty \
+                     string clears it."
+                ),
                 "assignee": assignee_property(),
                 "labels": labels_property(" to replace the current ones with; [] removes them all")
             }),

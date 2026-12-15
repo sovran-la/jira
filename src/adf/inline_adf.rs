@@ -118,7 +118,7 @@ fn is_hard_break(node: &Value) -> bool {
 }
 
 /// Joins adjacent text nodes with identical marks and drops empty ones.
-fn merge(nodes: Vec<Value>) -> Vec<Value> {
+pub(super) fn merge(nodes: Vec<Value>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::with_capacity(nodes.len());
     for node in nodes {
         let Some(text) = text_of(&node) else {
