@@ -60,6 +60,8 @@ fn test_serve_without_setup_lists_every_tool_and_gates_calls() {
     assert_eq!(
         names,
         [
+            "jira_attach",
+            "jira_attachment",
             "jira_comment",
             "jira_create",
             "jira_delete",

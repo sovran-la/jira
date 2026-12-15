@@ -4,6 +4,7 @@
 
 #![allow(dead_code)] // Each test binary uses its own subset.
 
+pub mod session;
 pub mod stub;
 
 use serde_json::Value;

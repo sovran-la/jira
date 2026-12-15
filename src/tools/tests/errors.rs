@@ -12,8 +12,8 @@ use serde_json::json;
 
 /// The first request each tool sends with [`valid_args`], and the action its
 /// error is prefixed with.
-pub(super) fn first_call(name: &str) -> (Method, &'static str, &'static str) {
-    match name {
+pub(super) fn first_call(name: &str) -> (Method, &'static str, String) {
+    let (method, path, action) = match name {
         "jira_search" => (Method::Get, "/rest/api/3/search/jql", "searching issues"),
         "jira_view" => (Method::Get, "/rest/api/3/issue/ENG-1", "reading ENG-1"),
         "jira_create" => (
@@ -42,9 +42,20 @@ pub(super) fn first_call(name: &str) -> (Method, &'static str, &'static str) {
             "/rest/api/3/issue/ENG-1/watchers",
             "listing ENG-1's watchers",
         ),
+        "jira_attach" => {
+            let resolved = std::fs::canonicalize(super::FIXTURE).expect("fixture");
+            let action = format!("attaching {} to ENG-1", resolved.display());
+            return (Method::Post, "/rest/api/3/issue/ENG-1/attachments", action);
+        }
+        "jira_attachment" => (
+            Method::Get,
+            "/rest/api/3/issue/ENG-1",
+            "listing ENG-1's attachments",
+        ),
         "jira_delete" => (Method::Get, "/rest/api/3/issue/ENG-1", "reading ENG-1"),
         other => panic!("{other}"),
-    }
+    };
+    (method, path, action.to_string())
 }
 
 #[test]

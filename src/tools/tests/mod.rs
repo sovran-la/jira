@@ -3,6 +3,9 @@
 
 mod args;
 mod assignee;
+mod attach;
+mod attachment;
+mod attachment_delete;
 mod comment;
 pub(super) mod confirmer;
 mod create;
@@ -10,11 +13,13 @@ mod create_errors;
 mod create_parent;
 mod delete;
 mod delete_outcomes;
+mod download;
 mod due_date;
 mod edit;
 mod errors;
 mod fields_create;
 mod fields_edit;
+mod files;
 mod gate;
 mod link;
 mod link_observed;
@@ -30,8 +35,8 @@ mod view_extras;
 mod watch;
 
 use super::{
-    CommentTool, CreateTool, DeleteTool, EditTool, LinkTool, SearchTool, TOOL_NAMES,
-    TransitionTool, ViewTool, WatchTool,
+    AttachTool, AttachmentTool, CommentTool, CreateTool, DeleteTool, EditTool, LinkTool,
+    SearchTool, TOOL_NAMES, TransitionTool, ViewTool, WatchTool,
 };
 use crate::config::Config;
 use crate::jira::fake::FakeJira;
@@ -68,6 +73,8 @@ pub(super) fn call(name: &str, args: Value, context: &AppContext) -> CallToolRes
         "jira_link" => LinkTool.call(args, context),
         "jira_transition" => TransitionTool.call(args, context),
         "jira_watch" => WatchTool.call(args, context),
+        "jira_attach" => AttachTool.call(args, context),
+        "jira_attachment" => AttachmentTool::default().call(args, context, &Scripted::declining()),
         "jira_delete" => DeleteTool.call(args, context, &Scripted::declining()),
         other => panic!("no tool {other}"),
     }
@@ -109,10 +116,16 @@ pub(super) fn valid_args(name: &str) -> Value {
         "jira_link" => json!({"from": "ENG-1", "relation": "blocks", "to": "ENG-2"}),
         "jira_transition" => json!({"key": "ENG-1"}),
         "jira_watch" => json!({"key": "ENG-1", "action": "list"}),
+        "jira_attach" => json!({"key": "ENG-1", "path": FIXTURE}),
+        "jira_attachment" => json!({"key": "ENG-1", "action": "list"}),
         "jira_delete" => json!({"key": "ENG-1"}),
         other => panic!("no tool {other}"),
     }
 }
+
+/// A small file in the repository, for tests that only need some file to
+/// attach; the fake never uploads it anywhere.
+pub(super) const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/attach.txt");
 
 #[test]
 fn test_every_tool_name_is_callable() {

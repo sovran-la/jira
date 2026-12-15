@@ -4,50 +4,10 @@
 
 mod common;
 
+use common::session::{STARTUP, assert_startup, initialize, set_up};
 use common::stub::Stub;
 use common::{Serve, TempHome};
-use serde_json::{Value, json};
-
-/// A home with a config pointing at `site` and a `0600` token.
-#[cfg(unix)]
-fn set_up(home: &TempHome, site: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    let state = home.0.join(".sovran/jira");
-    std::fs::create_dir_all(&state).unwrap();
-    std::fs::write(
-        state.join("config.toml"),
-        format!(
-            "site = \"{site}\"\nemail = \"you@acme.com\"\ndefault_project = \"ENG\"\n\
-             projects = [\"ENG\"]\n"
-        ),
-    )
-    .unwrap();
-    std::fs::write(state.join("token"), "s3cret\n").unwrap();
-    std::fs::set_permissions(state.join("token"), std::fs::Permissions::from_mode(0o600)).unwrap();
-}
-
-/// What `serve` asks before it answers `initialize`: the projects' names.
-const STARTUP: (&str, &str) = (
-    "200 OK",
-    r#"{"values": [{"id": "1", "key": "ENG", "name": "Engineering"}]}"#,
-);
-
-fn assert_startup(stub: &Stub) {
-    assert_eq!(
-        stub.seen().request_line,
-        "GET /rest/api/3/project/search?keys=ENG&maxResults=1 HTTP/1.1"
-    );
-}
-
-fn initialize(serve: &mut Serve, capabilities: Value) {
-    serve.send(
-        &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-        "protocolVersion": "2025-06-18", "capabilities": capabilities,
-        "clientInfo": {"name": "test", "version": "0"}}}),
-    );
-    serve.next_json();
-    serve.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
-}
+use serde_json::json;
 
 fn call_delete(serve: &mut Serve) {
     serve.send(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
