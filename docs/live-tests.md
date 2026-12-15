@@ -18,7 +18,11 @@ issue back from Jira, not only from the tool's reply.
 | `links` | `blocks` and `is blocked by`, read from both issues' `issuelinks` and from `jira_view`. Repeating a link, in either phrasing, adds nothing. |
 | `workflow` | Listing transitions matches Jira's own list. Moving by transition name, then by status name in another case, lands in that status. An unknown name lists the options and moves nothing. |
 | `search` | One line per issue, `limit` and its "more match" note, extra `fields`, no matches. Jira's index lags writes, so it polls with a 90 s deadline. |
-| `auth` | A wrong token: `myself()` is `Unauthorized`, and every tool returns the "rerun install" reply, not marked as an error, with nothing written: the summary, comments, links and status are unchanged. |
+| `auth` | A wrong token: `myself()` is `Unauthorized`, and every tool returns the "rerun install" reply, not marked as an error, with nothing written: the summary, comments, links, status, watchers and attachments are unchanged, and the issue isn't deleted even with a user who says yes. |
+| `fields` | Priority and due date on create, shown by view, changed and cleared by edit; `assignee: none` unassigns; an unknown priority lists the allowed ones; impossible due dates are refused. Components and fix versions are set and cleared where the project uses them, and refused with nothing written (on create, before the issue is made) where it doesn't. |
+| `watch` | Removing, adding and listing the account's own watch, each read back from Jira's watcher list, and the "nothing changed" replies when it already was so. |
+| `attachments` | Uploading a scratch file through a symlink (the reply names the real file), seeing it in view and the list, downloading it twice (`name (2).txt` the second time), and deleting it: refused without a dialog, kept when the user declines, gone when they say yes. An attachment ID from another issue is refused for download and delete. |
+| `delete` | Refused without a dialog, kept when the user declines, deleted (then a 404) when they say yes. An issue with a sub-task is refused before asking unless `include_subtasks` is set, then both go. |
 | `adf` | Markdown → our ADF → what Jira stores → markdown. It checks the result against the captured fixtures in `tests/fixtures/adf/live_*` (see that directory's README), including a list item whose first child is a list (`- - x`). |
 
 What it pinned on Jira Cloud (2026-12):
@@ -37,6 +41,9 @@ What it pinned on Jira Cloud (2026-12):
   sign-in says Jira may have applied it anonymously.
 - Jira stores the ADF it is sent, adding only an empty `attrs` to table
   cells. It accepts `- - x`.
+- A team-managed project lists no `components` or `fixVersions` in its
+  create or edit metadata, so `jira_create` and `jira_edit` refuse them
+  before writing anything.
 
 ## Running it locally
 
@@ -52,7 +59,7 @@ so a plain `cargo test` stays offline. No project is assumed.
 | `SOVRAN_JIRA_LIVE_PROJECT` | The key of a throwaway project the suite may write in |
 
 The account needs permission to create, edit, link, transition and delete
-issues in that project. The project needs a sub-task type, `Epic` and
+issues in that project, and to add and delete attachments and watchers. The project needs a sub-task type, `Epic` and
 `Story` types, and at least two statuses its issues can move between.
 
 To reuse an installed setup without putting the token on the command line
@@ -80,6 +87,20 @@ rather than letting every test skip, and the test step fails if any test
 prints a `skipping live test` line. The regular CI workflow never sets them, so
 the live tests skip there.
 
+## Confirmations and local files
+
+`jira_delete` and `jira_attachment`'s delete need the user to confirm in
+the client's own dialog. The suite stands in for that user with
+`support::Answer`: `unable` (a client with no dialog, what
+`Live::call` uses), `no` (declines) or `yes`. Only `Live::call_answering`
+with `yes` can delete, and the suite only does that to an issue the same
+test created, or to an attachment the same test uploaded to it.
+
+Each test gets its own `support::Scratch` folder under the system temp
+directory: the files it uploads are written there, and `download_dir` points
+at its `downloads/` folder. It is removed when the test ends, and the suite
+reads and writes no other local files.
+
 ## Cleanup guarantee
 
 Every issue the suite creates has a summary starting
@@ -95,8 +116,9 @@ key that is already gone counts as deleted. A delete that fails fails the
 test, unless the test is already failing; then the delete failure is printed
 instead.
 
-The suite never edits, links to, transitions or deletes an issue it didn't
-create. Every search is limited to the project and the run ID, the
+The suite never edits, links to, transitions, watches, attaches to or
+deletes an issue it didn't create. Attachments go only on its own issues,
+and go with them. Every search is limited to the project and the run ID, the
 wrong-token test's included, so parallel tests, and parallel runs, don't see
 each other's issues.
 

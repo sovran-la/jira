@@ -6,14 +6,19 @@
 //! one-line skip note, so plain `cargo test` stays offline.
 //!
 //! Every issue a test creates is tagged `[sovran_jira live <run ID>]` and
-//! deleted by that test's [`support::Cleanup`] however the test ends. See
+//! deleted by that test's [`support::Cleanup`] however the test ends. Local
+//! files go only in that test's [`support::Scratch`] folder. See
 //! `docs/live-tests.md`.
 
 mod adf;
+mod attachments;
 mod auth;
 mod census;
+mod delete;
+mod fields;
 mod issues;
 mod links;
 mod search;
 mod support;
+mod watch;
 mod workflow;
