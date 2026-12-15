@@ -54,7 +54,13 @@ downloaded attachments go.
   `jira::Request`, `jira::issues::IssueFields` and `setup::Setup` gained
   fields, so struct literals of them need updating.
 
+0.1.1 was never released on its own, so this release also ships its fixes,
+listed under 0.1.1 in
+[CHANGELOG.md](https://github.com/sovran-la/jira/blob/main/CHANGELOG.md).
+
 ## 0.1.1
+
+Not released on its own; these changes first shipped in 0.2.0.
 
 Fixes, and a faster server. Nothing to change in your setup.
 
