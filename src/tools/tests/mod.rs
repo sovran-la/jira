@@ -5,6 +5,7 @@ mod args;
 mod assignee;
 mod attach;
 mod attach_read;
+mod attach_special;
 mod attachment;
 mod attachment_delete;
 mod comment;

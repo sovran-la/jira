@@ -91,6 +91,43 @@ fn test_empty_lists_on_create_set_nothing_and_fetch_nothing() {
 }
 
 #[test]
+fn test_an_empty_list_beside_another_field_sends_nothing_for_that_list() {
+    let fake = FakeJira::new();
+    fake.on(Method::Get, &types_path("ENG")).reply(200, types());
+    fake.on(Method::Get, FIELDS_PATH).reply(
+        200,
+        json!({"total": 1, "fields": [
+            {"fieldId": "priority", "allowedValues": [{"id": "2", "name": "High"}]}
+        ]}),
+    );
+    fake.on(Method::Post, "/rest/api/3/issue")
+        .reply(201, json!({"id": "1", "key": "ENG-9"}));
+    let reply = ok(call(
+        "jira_create",
+        json!({"summary": "S", "type": "Bug", "priority": "High", "components": [],
+               "fix_versions": []}),
+        &ready(&fake),
+    ));
+    assert_eq!(
+        fake.requests(),
+        [
+            types_request("ENG"),
+            fields_request(),
+            create_request(json!({
+                "project": {"key": "ENG"},
+                "summary": "S",
+                "issuetype": {"id": "10002"},
+                "priority": {"id": "2"},
+            })),
+        ]
+    );
+    assert_eq!(
+        reply,
+        format!("Created ENG-9 (Bug), with priority (High): S\n{SITE}/browse/ENG-9")
+    );
+}
+
+#[test]
 fn test_a_field_the_type_does_not_have_says_the_project_does_not_use_it() {
     let fake = FakeJira::new();
     fake.on(Method::Get, &types_path("ENG")).reply(200, types());
