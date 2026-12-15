@@ -43,7 +43,8 @@ impl Tool<AppContext> for AttachTool {
          asked to attach, by a path they gave or agreed to; never pick one yourself. The \
          path must be absolute and name a regular file of at most 25 MB; symlinks are \
          followed, and the reply names the real file that was sent. Files in \
-         sovran_jira's own config directory (it holds the API token) are always refused."
+         sovran_jira's own config directory (it holds the API token) are refused, also \
+         through links to them."
     }
 
     fn schema(&self) -> Value {
@@ -126,11 +127,11 @@ pub(crate) fn read_file(
     }
     let resolved = std::fs::canonicalize(given)
         .map_err(|err| Failure::Message(format!("Can't use {shown}: {err}")))?;
-    if let Some(dir) = protected
+    if let Some(refusal) = protected
         .iter()
-        .find(|dir| super::protect::inside(&resolved, dir))
+        .find_map(|dir| super::protect::check(&resolved, dir))
     {
-        return Err(Failure::Message(super::protect::refusal(&resolved, dir)));
+        return Err(Failure::Message(refusal));
     }
     let at = resolved.display();
     let metadata = std::fs::metadata(&resolved)

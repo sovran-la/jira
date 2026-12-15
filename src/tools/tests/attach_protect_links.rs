@@ -1,5 +1,5 @@
-//! `jira_attach` refuses a file in sovran_jira's config directory however
-//! a path reaches it: through `..`, a symlink to the file, a symlink to the
+//! `jira_attach` refuses a file in sovran_jira's config directory reached
+//! by another path: through `..`, a symlink to the file, a symlink to the
 //! directory or its parent, or a config directory that is itself a symlink
 //! (or under one). Every directory here is a [`TestDir`].
 #![cfg(unix)]
