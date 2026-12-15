@@ -2,9 +2,11 @@
 //! local scratch file through a symlink, see it in `jira_view` and the
 //! list, download it twice into the scratch folder, and delete it (only
 //! once the stand-in user says yes), each read back from Jira. Only files
-//! this test uploaded to its own issue are ever deleted.
+//! this test uploaded to its own issue are ever deleted. A file in a
+//! protected directory (the server protects its config directory) is
+//! refused, and the issue gains nothing.
 
-use crate::support::{Answer, Live, ok, text};
+use crate::support::{Answer, Live, call, ok, text};
 use serde_json::{Value, json};
 
 fn attachments(live: &Live, key: &str) -> Vec<Value> {
@@ -131,4 +133,38 @@ fn test_an_id_from_another_issue_is_refused() {
     }
     assert_eq!(attachments(&live, &owner).len(), 1);
     assert!(!live.scratch.downloads().join(&other).exists());
+}
+
+#[test]
+fn test_a_file_in_a_protected_directory_is_refused_and_nothing_is_attached() {
+    let Some(live) = Live::start("attachments protected") else {
+        return;
+    };
+    let (key, _) = live.create(json!({"summary": live.summary("protected target")}));
+    let protected = live.scratch.path().join("config");
+    std::fs::create_dir_all(&protected).unwrap();
+    let file = protected.join("token");
+    std::fs::write(&file, "not a real token\n").unwrap();
+    let link = live.scratch.path().join("innocent.txt");
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    let context = live.context_protecting(&protected);
+    for path in [&file, &link] {
+        let result = call(
+            "jira_attach",
+            json!({"key": key, "path": path.to_str().unwrap()}),
+            &context,
+        );
+        let message = text(&result);
+        assert!(result.is_error, "{message}");
+        assert_eq!(
+            message,
+            format!(
+                "{} is in sovran_jira's config directory ({}), which holds the Jira API \
+                 token; files from there can't be attached. Nothing was uploaded.",
+                file.display(),
+                protected.display()
+            )
+        );
+    }
+    assert_eq!(attachments(&live, &key), Vec::<Value>::new());
 }

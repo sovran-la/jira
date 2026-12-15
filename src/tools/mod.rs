@@ -24,6 +24,7 @@ mod fields;
 mod files;
 pub mod gate;
 mod link;
+mod protect;
 mod search;
 pub mod summary;
 mod transition;

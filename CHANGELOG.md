@@ -3,7 +3,8 @@
 Before 1.0, versioning is `0.BREAKING.FEATUREORFIX`. Compatible additions and
 fixes increment the last component; breaking changes increment the middle one
 and reset the last to zero. A change counts as breaking by its effect on
-existing users and their configs, not by its intent.
+existing users, their configs, and code that uses the crate as a library,
+not by its intent.
 
 To release, set `version` in `Cargo.toml` (and the version pinned in
 `src/lib.rs`'s test) and add its section here in the same pull request, then
@@ -30,7 +31,13 @@ downloaded attachments go.
   default).
 - `jira_attach` uploads a file from your computer to an issue, up to 25 MB.
   The path must be a full one, and the reply names the real file that was
-  sent, after following any links.
+  sent, after following any links. Files in sovran_jira's own config
+  directory (`~/.sovran/jira`, where your API token is kept) are refused, so
+  an assistant can't be talked into uploading your token. That covers links
+  into the directory, `..`, other paths to the same file (macOS's
+  `/System/Volumes/Data` form, or a hard link), and, when your token or
+  config is itself a link to a file kept elsewhere, that file's own path. A
+  copy of the token kept somewhere else is not recognized.
 - `jira_attachment` lists an issue's attachments, downloads one (up to
   100 MB) into your download folder under the issue key, never replacing a
   file already there, or deletes one.
@@ -43,6 +50,9 @@ downloaded attachments go.
   `~/Downloads/sovran_jira`, and keeps the answer as `download_dir` in
   `~/.sovran/jira/config.toml`. A setup from 0.1, without it, uses that
   default.
+- For code that uses the crate as a library: `config::Config`,
+  `jira::Request`, `jira::issues::IssueFields` and `setup::Setup` gained
+  fields, so struct literals of them need updating.
 
 ## 0.1.1
 

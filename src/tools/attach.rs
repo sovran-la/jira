@@ -1,5 +1,6 @@
 //! `jira_attach`: upload one local file to an issue. The path is checked
-//! before anything is sent: absolute, resolved through symlinks, a regular
+//! before anything is sent: absolute, resolved through symlinks, not in
+//! sovran_jira's own config directory (see [`super::protect`]), a regular
 //! file, and no larger than [`MAX_UPLOAD`]. The reply names the resolved
 //! path, so the user sees exactly which file went.
 
@@ -41,7 +42,9 @@ impl Tool<AppContext> for AttachTool {
         "Attach a file from this computer to a Jira issue. Only attach a file the user \
          asked to attach, by a path they gave or agreed to; never pick one yourself. The \
          path must be absolute and name a regular file of at most 25 MB; symlinks are \
-         followed, and the reply names the real file that was sent."
+         followed, and the reply names the real file that was sent. Files in \
+         sovran_jira's own config directory (it holds the API token) are refused, also \
+         through links to them."
     }
 
     fn schema(&self) -> Value {
@@ -70,14 +73,17 @@ impl Tool<AppContext> for AttachTool {
 
 impl AttachTool {
     pub fn call(&self, args: Value, context: &AppContext) -> CallToolResult {
-        run(NAME, args, context, attach)
+        let protected = context.protected_dirs();
+        run(NAME, args, context, |session, args| {
+            attach(session, &protected, args)
+        })
     }
 }
 
-fn attach(session: &Session, args: Args) -> Outcome {
+fn attach(session: &Session, protected: &[&Path], args: Args) -> Outcome {
     let key = args::issue_key("key", &args.key)?;
     let given = args::required("path", &args.path)?;
-    let (resolved, bytes) = read_file(Path::new(given))?;
+    let (resolved, bytes) = read_file(Path::new(given), protected)?;
     let file_name = resolved
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -106,9 +112,13 @@ fn attach(session: &Session, args: Args) -> Outcome {
 }
 
 /// The file at `given`, checked, and its bytes: absolute, resolved through
-/// every symlink first, a regular file, at most [`MAX_UPLOAD`]. The size is
-/// checked before reading, and again while reading in case it grew.
-pub(crate) fn read_file(given: &Path) -> std::result::Result<(PathBuf, Vec<u8>), Failure> {
+/// every symlink first, in none of the `protected` directories, a regular
+/// file, at most [`MAX_UPLOAD`]. The size is checked before reading, and
+/// again while reading in case it grew.
+pub(crate) fn read_file(
+    given: &Path,
+    protected: &[&Path],
+) -> std::result::Result<(PathBuf, Vec<u8>), Failure> {
     let shown = given.display();
     if !given.is_absolute() {
         return Err(Failure::Message(format!(
@@ -117,6 +127,12 @@ pub(crate) fn read_file(given: &Path) -> std::result::Result<(PathBuf, Vec<u8>),
     }
     let resolved = std::fs::canonicalize(given)
         .map_err(|err| Failure::Message(format!("Can't use {shown}: {err}")))?;
+    if let Some(refusal) = protected
+        .iter()
+        .find_map(|dir| super::protect::check(&resolved, dir))
+    {
+        return Err(Failure::Message(refusal));
+    }
     let at = resolved.display();
     let metadata = std::fs::metadata(&resolved)
         .map_err(|err| Failure::Message(format!("Can't use {at}: {err}")))?;

@@ -22,7 +22,7 @@ fn refusal(path: &Path) -> String {
     let (sender, receiver) = mpsc::channel();
     let owned: PathBuf = path.to_path_buf();
     std::thread::spawn(move || {
-        let _ = sender.send(read_file(&owned).map(|(resolved, _)| resolved));
+        let _ = sender.send(read_file(&owned, &[]).map(|(resolved, _)| resolved));
     });
     match receiver.recv_timeout(GUARD) {
         Ok(Err(Failure::Message(message))) => message,

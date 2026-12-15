@@ -28,6 +28,7 @@ use sovran_jira::tools::{
     AttachTool, AttachmentTool, CommentTool, CreateTool, DeleteTool, EditTool, LinkTool,
     SearchTool, TransitionTool, ViewTool, WatchTool,
 };
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -99,14 +100,24 @@ impl Live {
     /// The same site and email with `token` instead of the real one.
     pub fn context_with_token(&self, token: &str) -> (AppContext, Client) {
         let client = Client::new(HttpJira::new(&self.site, &self.email, token));
-        let config = Config {
+        (AppContext::ready(self.config(), client.clone()), client)
+    }
+
+    /// The real client and setup, refusing uploads from `dir` the way the
+    /// server refuses its own config directory.
+    pub fn context_protecting(&self, dir: &Path) -> AppContext {
+        AppContext::ready(self.config(), self.client.clone()).protecting(dir)
+    }
+
+    /// The config [`Live::start`] built.
+    fn config(&self) -> Config {
+        Config {
             site: self.site.clone(),
             email: self.email.clone(),
             default_project: self.project.clone(),
             projects: vec![self.project.clone()],
             download_dir: Some(self.scratch.downloads().to_string_lossy().into_owned()),
-        };
-        (AppContext::ready(config, client.clone()), client)
+        }
     }
 
     /// `[sovran_jira live <run>] <test>: <what>`.
