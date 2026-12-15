@@ -23,6 +23,7 @@ mod sign_in;
 mod summary;
 mod transition;
 mod view;
+mod view_extras;
 
 use super::{
     CommentTool, CreateTool, EditTool, LinkTool, SearchTool, TOOL_NAMES, TransitionTool, ViewTool,

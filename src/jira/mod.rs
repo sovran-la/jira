@@ -10,6 +10,7 @@
 //! | [`Client`] | the logic over any transport: 429 retry, [`Error`] mapping, JSON |
 //! | [`types`] | response shapes |
 //! | [`issues`] | issue-level response shapes the tools read |
+//! | [`attachments`] | attachment and watcher shapes |
 //! | [`resolve`] | assignee, issue type and link relation lookups |
 //!
 //! ```no_run
@@ -23,6 +24,7 @@
 //! ```
 
 mod api;
+pub mod attachments;
 mod client;
 mod error;
 pub mod fake;

@@ -6,6 +6,7 @@
 //! As in [`super::types`], fields Jira may omit are `Option` or defaulted and
 //! unknown fields are ignored.
 
+use super::attachments::{Attachment, Watches, null_default};
 use super::error::{Error, ErrorKind};
 use super::types::User;
 use serde::Deserialize;
@@ -69,6 +70,18 @@ pub struct IssueFields {
     pub issuelinks: Vec<IssueLink>,
     /// ADF; rendered through [`crate::adf::adf_to_markdown`].
     pub description: Option<Value>,
+    /// `YYYY-MM-DD`.
+    pub duedate: Option<String>,
+    #[serde(default, deserialize_with = "null_default")]
+    pub components: Vec<Named>,
+    #[serde(default, rename = "fixVersions", deserialize_with = "null_default")]
+    pub fix_versions: Vec<Named>,
+    pub watches: Option<Watches>,
+    #[serde(default, rename = "attachment", deserialize_with = "null_default")]
+    pub attachments: Vec<Attachment>,
+    /// The issue's sub-tasks, each as a reference.
+    #[serde(default, deserialize_with = "null_default")]
+    pub subtasks: Vec<IssueRef>,
 }
 
 /// Another issue as a parent or link end carries it: an ID, a key and a few
