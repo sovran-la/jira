@@ -1,7 +1,7 @@
 //! The `jira_*` tools: search, view, create, edit, comment, link,
-//! transition, watch, attach, attachment and delete, plus the "not set up" gate and the shared
-//! compact summaries. A delete is confirmed by the user through
-//! [`confirm`], never by the model, and so is deleting an attachment.
+//! transition, watch, attach, attachment and delete, plus the "not set up"
+//! gate and the shared compact summaries. A delete is confirmed by the user
+//! through [`confirm`], never by the model, and so is deleting an attachment.
 //!
 //! Every tool runs through [`run`]: the gate first (no request when nothing is
 //! set up), then its arguments, then its work. A tool's work returns the text

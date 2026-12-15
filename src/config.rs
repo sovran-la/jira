@@ -1,7 +1,7 @@
 //! `~/.sovran/jira/config.toml`: the site, the signed-in email, the user's
-//! regular projects and the default one, and where attachments download to. Read at `serve` time, written whole by
-//! `install` through a temp file and a rename. Never holds the token; that is
-//! [`crate::secret`]'s.
+//! regular projects and the default one, and where attachments download to.
+//! Read at `serve` time, written whole by `install` through a temp file and a
+//! rename. Never holds the token; that is [`crate::secret`]'s.
 //!
 //! Everything is rooted at a [`Paths`], which defaults to `~/.sovran/jira/`
 //! ([`Paths::from_home`]) and can be pointed anywhere ([`Paths::at`]), so no

@@ -157,7 +157,6 @@ Attachments you downloaded stay in your download folder.
 |---|---|
 | `~/.sovran/jira/config.toml` | Your site, email, projects and `download_dir`. No secrets. |
 | `~/.sovran/jira/token` | Your API token, readable only by you (mode `0600`). |
-
 | `~/Downloads/sovran_jira/` | Attachments you download, one folder per issue. This is the default `download_dir`; install asks, and you can choose another folder. A setup from 0.1, which has no `download_dir`, uses this one. |
 
 `sovran_jira` refuses to use a token file that other users can read, the same

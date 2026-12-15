@@ -59,8 +59,9 @@ so a plain `cargo test` stays offline. No project is assumed.
 | `SOVRAN_JIRA_LIVE_PROJECT` | The key of a throwaway project the suite may write in |
 
 The account needs permission to create, edit, link, transition and delete
-issues in that project, and to add and delete attachments and watchers. The project needs a sub-task type, `Epic` and
-`Story` types, and at least two statuses its issues can move between.
+issues in that project, and to add and delete attachments and watchers. The
+project needs a sub-task type, `Epic` and `Story` types, and at least two
+statuses its issues can move between.
 
 To reuse an installed setup without putting the token on the command line
 or in your shell history:
