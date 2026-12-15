@@ -9,7 +9,7 @@ use crate::jira::{Method, Request, Response};
 use crate::tools::DeleteTool;
 use crate::tools::delete::DELETE_FIELDS;
 use serde_json::{Value, json};
-use sml_mcps::{CallToolResult, Tool};
+use sml_mcps::CallToolResult;
 
 pub(super) const ISSUE: &str = "/rest/api/3/issue/ENG-1";
 
@@ -287,30 +287,5 @@ fn test_raw_after_a_delete_says_there_was_no_content() {
     assert_eq!(
         reply,
         "Jira answered the delete with no content (a 2xx with an empty body)."
-    );
-}
-
-#[test]
-fn test_there_is_no_confirm_argument_the_model_could_supply() {
-    let fake = FakeJira::new();
-    let message = err(delete(
-        &fake,
-        json!({"key": "ENG-1", "confirm": true}),
-        &Scripted::unable(),
-    ));
-    assert!(message.contains("unknown field `confirm`"), "{message}");
-    assert!(DeleteTool.schema()["properties"].get("confirm").is_none());
-    assert_eq!(fake.requests(), []);
-}
-
-#[test]
-fn test_the_tool_is_annotated_destructive() {
-    let annotations = DeleteTool.annotations().expect("annotations");
-    assert!(annotations.destructive_hint);
-    assert!(!annotations.read_only_hint);
-    let wire = DeleteTool.as_protocol_tool();
-    assert_eq!(
-        serde_json::to_value(wire).unwrap()["annotations"]["destructiveHint"],
-        true
     );
 }

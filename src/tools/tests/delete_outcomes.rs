@@ -1,11 +1,14 @@
-//! Every answer but a ticked `accept` deletes nothing: no DELETE is sent.
+//! Every answer but a ticked `accept` deletes nothing: no DELETE is sent,
+//! and the model has no argument that could stand in for the answer.
 
 use super::confirmer::{Scripted, accept, accept_empty, cancel, decline, timeout, yes};
 use super::delete::{ISSUE, delete, issue, read_request};
 use super::{err, ok};
 use crate::jira::Method;
 use crate::jira::fake::FakeJira;
+use crate::tools::DeleteTool;
 use serde_json::json;
+use sml_mcps::Tool;
 
 fn asked_once(
     answer: sml_mcps::Result<sml_mcps::ElicitResult>,
@@ -92,4 +95,29 @@ fn test_only_accept_with_confirm_true_sends_the_delete() {
         .filter(|r| r.method == Method::Delete)
         .count();
     assert_eq!(deletes, 1);
+}
+
+#[test]
+fn test_there_is_no_confirm_argument_the_model_could_supply() {
+    let fake = FakeJira::new();
+    let message = err(delete(
+        &fake,
+        json!({"key": "ENG-1", "confirm": true}),
+        &Scripted::unable(),
+    ));
+    assert!(message.contains("unknown field `confirm`"), "{message}");
+    assert!(DeleteTool.schema()["properties"].get("confirm").is_none());
+    assert_eq!(fake.requests(), []);
+}
+
+#[test]
+fn test_the_tool_is_annotated_destructive() {
+    let annotations = DeleteTool.annotations().expect("annotations");
+    assert!(annotations.destructive_hint);
+    assert!(!annotations.read_only_hint);
+    let wire = DeleteTool.as_protocol_tool();
+    assert_eq!(
+        serde_json::to_value(wire).unwrap()["annotations"]["destructiveHint"],
+        true
+    );
 }
