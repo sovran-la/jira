@@ -4,6 +4,9 @@
 mod args;
 mod assignee;
 mod attach;
+mod attach_protect;
+mod attach_protect_links;
+mod attach_protect_tool;
 mod attach_read;
 mod attach_special;
 mod attachment;

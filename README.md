@@ -105,7 +105,7 @@ Ask your assistant in plain language, for example:
 | `jira_link` | Links two issues: "blocks", "relates to", "duplicates" and the like. |
 | `jira_transition` | Moves an issue to a new status by name, or lists the statuses it can move to. |
 | `jira_watch` | Lists an issue's watchers, or adds or removes one (you, by default). |
-| `jira_attach` | Uploads a file from your computer to an issue, up to 25 MB. |
+| `jira_attach` | Uploads a file from your computer to an issue, up to 25 MB. Never a file from sovran_jira's own config folder, where your token is kept. |
 | `jira_attachment` | Lists an issue's attachments, downloads one (up to 100 MB) to your download folder, or deletes one. |
 | `jira_delete` | Deletes an issue, and its sub-tasks only if asked. |
 

@@ -17,6 +17,7 @@ use crate::config::{Config, ConfigError, Paths};
 use crate::jira::Client;
 use crate::secret;
 use crate::tools::gate;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 /// The config and the client built from it, for one tool call.
@@ -36,6 +37,8 @@ pub struct AppContext {
     /// What the agent was last told about the setup, when tracked (see
     /// [`AppContext::instructed`]).
     told: Option<Told>,
+    /// Directories added with [`AppContext::protecting`].
+    protected: Vec<PathBuf>,
 }
 
 enum Source {
@@ -70,6 +73,7 @@ impl AppContext {
         Self {
             source: Source::Fixed(Ok(Session { config, client })),
             told: None,
+            protected: Vec::new(),
         }
     }
 
@@ -83,6 +87,7 @@ impl AppContext {
         Self {
             source: Source::Fixed(Err(message.into())),
             told: None,
+            protected: Vec::new(),
         }
     }
 
@@ -101,6 +106,7 @@ impl AppContext {
                 built: Mutex::new(None),
             },
             told: None,
+            protected: Vec::new(),
         }
     }
 
@@ -111,6 +117,32 @@ impl AppContext {
     pub fn instructed(mut self, described: Option<Described>) -> Self {
         self.told = Some(Told::new(described));
         self
+    }
+
+    /// Also refuse to upload anything from `dir` (or under it) with
+    /// `jira_attach`. A context [`AppContext::from_paths`] already protects
+    /// its config directory; one made [`AppContext::ready`] protects only
+    /// what is added here, so give it the directory the token lives in.
+    pub fn protecting(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.protected.push(dir.into());
+        self
+    }
+
+    /// Every directory `jira_attach` refuses to upload from: the config
+    /// directory of a context read from disk (when its [`Paths`] resolved;
+    /// when they didn't, every tool is gated and nothing is uploaded at all),
+    /// then each added with [`AppContext::protecting`].
+    pub fn protected_dirs(&self) -> Vec<&Path> {
+        let config_dir = match &self.source {
+            Source::Disk {
+                paths: Ok(paths), ..
+            } => Some(paths.dir()),
+            _ => None,
+        };
+        config_dir
+            .into_iter()
+            .chain(self.protected.iter().map(PathBuf::as_path))
+            .collect()
     }
 
     /// The note to add to a successful reply built from `session`, when the
