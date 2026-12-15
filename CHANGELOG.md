@@ -30,7 +30,10 @@ downloaded attachments go.
   default).
 - `jira_attach` uploads a file from your computer to an issue, up to 25 MB.
   The path must be a full one, and the reply names the real file that was
-  sent, after following any links.
+  sent, after following any links. Files in sovran_jira's own config
+  directory (`~/.sovran/jira`, where your API token is kept) are always
+  refused, however the path reaches them, so an assistant can't be talked
+  into uploading your token.
 - `jira_attachment` lists an issue's attachments, downloads one (up to
   100 MB) into your download folder under the issue key, never replacing a
   file already there, or deletes one.
