@@ -56,9 +56,10 @@ say why.
 - [ ] The token file is still written by `write_atomic` (`O_EXCL` temp,
       mode set before any byte, fsync, rename), `0600` in a `0700`
       directory, and refused on read when group- or world-readable.
-- [ ] Redirects don't carry `Authorization` (`ureq`'s
-      `RedirectAuthHeaders::Never`, pinned by
-      `test_a_download_follows_a_redirect_without_the_credentials`).
+- [ ] Redirects don't carry `Authorization`. That is `ureq`'s default
+      (`RedirectAuthHeaders::Never`), not something the code sets, so a
+      change to the agent's config or a `ureq` upgrade can lose it;
+      `test_a_download_follows_a_redirect_without_the_credentials` pins it.
 - [ ] The site stays `https://` (loopback excepted for stubs) (v1 R-15).
 - [ ] Nothing new can send local bytes except through `read_file` in
       `src/tools/attach.rs`, behind `protect::check`.
